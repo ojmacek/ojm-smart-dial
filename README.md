@@ -12,19 +12,25 @@
 
 # CANertia
 
-This is my bachelor's project at VSB – Technical University of Ostrava: a **smart rotary controller for a sporty
-electric car**. I call the device **Torus** and its software **CANertia**. On my bench I test it with **CANertia
-Studio**, a PC app I wrote that pretends to be the car.
+Torus is a tactile dial for car controls and my bachelor's project at VŠB-TUO. In newer cars, even everyday controls
+can be buried in touchscreen menus. Looking for a setting takes your eyes off the road. I want drivers to be able to
+choose the functions they use most and adjust them by feel. The Performance prototype explores that idea with three
+functions I can test on my bench.
 
-The idea behind the project is simple: a physical knob in a car should know what the car is doing. A Torus reads the
-car's state over CAN (speed, parked / driving / charging, braking), and it changes what it offers and what it lets you
-choose. It still works completely on its own, without a PC or an ECU.
+I call the firmware **CANertia**. It reads the car's state over CAN and uses it to decide which options are available.
+It can also run on its own. I test it with **CANertia Studio**, a Windows app I wrote to simulate the car. So far,
+I've tested the system on the bench with the simulator.
+
+[Explore the mechanism and inspect the parts in 3D](https://ojmsystems.com/).
 
 | | What it is |
 |---|---|
-| **Torus** | The device: ESP32-S3, 1.32" round 466×466 AMOLED, a rotating barrel with a push button in the middle, CAN bus. The plan is three of them in one console: Energy, Drive and **Performance**. Performance is the one I have built so far. |
+| **Torus** | The physical dial. Its Waveshare 1.32-inch AMOLED display with ESP32-S3 stays fixed while the knob turns around it. |
 | **CANertia** | The firmware and UI running on the Torus. |
 | **CANertia Studio** | A Windows app (Python + Qt). It sends the car state, mirrors and controls the Torus through a USB-CAN adapter, and runs a guided demo for presentations. |
+
+The knob drives a pinion that turns the shaft of a Bourns PEC11H-4120F-S0020 rotary encoder. The clicks you feel
+through the gears come from the encoder. The knob also presses down by 0.5 mm to click.
 
 ---
 
@@ -60,7 +66,7 @@ README is a real frame from the firmware renderer; I didn't mock anything up.
 
 You only need three gestures: **turn, click and long press**.
 
-- Turning in the menu changes the page. A click opens the selector, and turning then picks a mode.
+- Turning in the menu changes the page. A click opens the selector, turning picks a mode, and a second click closes it.
 - The mode is sent after 250 ms of rest, so spinning fast through the options doesn't send everything in between.
 
 <table>
@@ -156,9 +162,9 @@ The full byte layouts are in [docs/CAN_PROTOCOL.md](docs/CAN_PROTOCOL.md). My wo
 
 ## Things I learned making it smooth
 
-Getting a 466×466 round display to animate smoothly on a microcontroller was the hardest part of the project. The UI
-now runs at about 60 fps on the board, and every frame lands on the display's refresh signal. What made the
-difference:
+The hardest parts so far have been getting the animations right and designing a mechanism that moves smoothly and
+clicks reliably even when I press it off-centre. The UI now runs at about 60 fps on the board, and every frame lands
+on the display's refresh signal. A few things helped:
 
 - **Repaint only what changed.** Only the parts of the screen that changed are repainted, split between both CPU
   cores.
@@ -221,13 +227,16 @@ The host tests need `pip install -r tools/requirements.txt`.
 | **Energy and Drive Torus** | *Planned.* Same firmware core, different role at build time. |
 | **Studio** | *Next:* proper throttle and brake physics. |
 
+Next I want to build the housing for three Torus dials and wire them together.
+
 My very first prototype was a climate-control dial; it lives in [`legacy/`](legacy/README.md). Here's a
 [video of it](https://www.youtube.com/watch?v=JF2uquMCpn4&t=3s). Wiring and pins are in
 [docs/WIRING.md](docs/WIRING.md).
 
 ## Thanks
 
-Waveshare provided the display hardware. Miniware (TS101 Go Kit), Fanttik (E1 Max screwdriver) and iFixit (FixMat and
+Proudly sponsored by [Waveshare](https://www.waveshare.com/), who provided the display hardware.
+Miniware (TS101 Go Kit), Fanttik (E1 Max screwdriver) and iFixit (FixMat and
 Manta Driver Kit) helped me with tools for building and bench work, and KORAD confirmed support with a KA3005PS power
 supply. None of them had any say in the design, the code or the results.
 
