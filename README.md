@@ -235,10 +235,17 @@ My very first prototype was a climate-control dial; it lives in [`legacy/`](lega
 
 ## Thanks
 
-Proudly sponsored by [Waveshare](https://www.waveshare.com/), who provided the display hardware.
-Miniware (TS101 Go Kit), Fanttik (E1 Max screwdriver) and iFixit (FixMat and
-Manta Driver Kit) helped me with tools for building and bench work, and KORAD confirmed support with a KA3005PS power
-supply. None of them had any say in the design, the code or the results.
+Torus is proudly sponsored by [Waveshare](https://www.waveshare.com/), who provided the 1.32-inch AMOLED display board.
+
+Thanks to the other people who helped me build and test Torus:
+
+- [Miniware](https://theminiware.com/) for the TS101 Go Kit.
+- [Fanttik](https://fanttik.com/) for the E1 Max screwdriver.
+- [iFixit](https://www.ifixit.com/) for the FixMat and Manta Driver Kit.
+- [KORAD](https://www.koradtechnology.com/) for supporting the project with a KA3005PS bench power supply.
+- [ZOYI](https://zotektools.com/), [Bakon](https://www.bakon.cc/) and [FumeClear](https://www.fumeclear.com/) for their support.
+
+None of them had any say in the design, the code or the results.
 
 ## License
 
