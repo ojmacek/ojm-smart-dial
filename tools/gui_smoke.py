@@ -1,4 +1,4 @@
-"""CANertia Studio smoke test (V6.0.7): runs the real window in demo mode (in-memory Torus, no port), drives the
+"""CANertia Studio smoke test (V6.0.8): runs the real window in demo mode (in-memory Torus, no port), drives the
 startup, the controls and part of the scenario, and saves window captures to validation/ with --capture."""
 from pathlib import Path
 import os, sys, argparse, json, time
@@ -30,7 +30,7 @@ def run(capture=False, sizes=((1600, 920), (1280, 720), (1920, 1080))):
         fonts = {k: QFontInfo(f).family() for k, f in (('heading', th.heading(20)), ('body', th.body(12)), ('dial', th.dial(20)))}
         assert fonts == {'heading': 'Clash Display', 'body': 'Sora', 'dial': 'Michroma'}, fonts
         (ROOT / 'validation/font_check.json').write_text(json.dumps({'actual_font': {'family': fonts['dial']}, 'studio_fonts': fonts, 'process_private': True}, indent=2) + '\n')
-        pump(.65); snap('gui_startup_infinity.png'); pump(2.7); snap('gui_startup_laser.png'); pump(.9); snap('gui_startup_logo.png')
+        pump(1.02); snap('gui_startup_collision.png'); pump(.9); snap('gui_startup_laser.png'); pump(2.0); snap('gui_startup_logo.png'); pump(2.6); snap('gui_startup_car.png')
         wait(lambda: not w.overlay.isVisible(), 6); wait(lambda: w.online, 4); pump(1.4); snap('gui_main.png')
         # The car: Drive at 100 km/h -> Auto picks (Aero Downforce), the Off lock above 120 km/h.
         w.set_state(1); w.set_speed(100); pump(3.0); assert w.rules.aero_auto == 2, w.rules.aero_auto

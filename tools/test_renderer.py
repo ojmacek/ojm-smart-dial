@@ -38,7 +38,7 @@ for name in ('startup','menu','aero','rws','torque','action','locks'):
     sheet.save(ROOT/'validation'/f'firmware_{name}.png')
     pictures[-1].save(ROOT/'validation'/f'frame_{name}.png')
     if name=='startup':
-        for label,indices in (('startup_infinity_laser',(20,39,62,90,130,165)),('startup_fill_close',(175,190,205,280,300,318))):
+        for label,indices in (('startup_lines_laser',(50,58,61,75,110,150)),('startup_logo_car',(200,300,330,356,385,419))):
             strip=Image.new('RGB',(386*3,170*2),'#10171f');sd=ImageDraw.Draw(strip)
             for at,index in enumerate(indices):
                 x,y=(at%3)*386,(at//3)*170
@@ -50,7 +50,7 @@ for name in ('startup','menu','aero','rws','torque','action','locks'):
     pictures[0].copy().save(ROOT/'validation'/f'firmware_{name}.gif',save_all=True,
         append_images=[p.copy() for p in pictures[1:]],duration=durations,loop=0)
     sequences[name]=len(pictures)
-(ROOT/'validation/renderer_test.json').write_text(json.dumps({'status':'PASS','source':'actual C++ renderer/model headers (V6.0.6 Halo 2)',
+(ROOT/'validation/renderer_test.json').write_text(json.dumps({'status':'PASS','source':'actual C++ renderer/model headers (V6.0.8: Halo 2, startup Lines)',
     'execution':'WebAssembly/WASI' if args.node else 'native host',
     'checks':'every pushed frame equals a clean full render; CO5300 even windows; TE-locked pacing with a simulated 16.6 ms TE',
     'hardware':'stubbed QSPI/TE/CAN and clock; not hardware FPS validation','sequences':sequences},indent=2)+'\n')

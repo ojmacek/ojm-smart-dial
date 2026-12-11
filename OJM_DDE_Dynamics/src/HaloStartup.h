@@ -1,20 +1,44 @@
 #pragma once
 #include "SignatureAssets.h"
-// Approved startup (V6.0.6, prototype variant 10 "Nekonečno → laser"):
-//  - two balls with the white ribbon arrive from both edges and draw one half of the infinity each at the same
-//    constant speed; they cross in the centre and end on each other's start;
-//  - ball B accelerates through a short link into the O and becomes the laser: it traces every outline of the
-//    logo (with a few sparks); the whole logo then brightens to white at once;
-//  - hold, close into the white dot, Titan — total 6.49 s.
-// Geometry and timing are computed once (no allocation, fixed static tables); every phase is a pure function
-// of the elapsed time, so any frame can be repainted rectangle by rectangle.
-static constexpr uint16_t STARTUP_WHITE=0xF7BE,LOGO_WHITE=0xFFFF,LASER_LINE=0xDF3F,LASER_SPARK=0xCF1F,TITAN_WING=0x2ADF;
-// The Titan ends exactly in the first UI frame: body alpha = UI dim 0.9, the UI white.
+#include "CanertiaAssets.h"
+// Startup "Lines" (V6.0.8, user-approved 2026-12; design/startup-ignition-2026-12-03, preview lines.py). The language
+// of the approved V6.0.6 startup (white on black, balls with a ribbon, a laser tracing the logo outlines, white fill)
+// with the user's idea of two lines that collide on the middle Torus:
+//  - two balls with their lines run in from the left and the right (box coordinates: this face is the middle one of
+//    the three Tori, so they cross the side faces first) and collide in the centre: a white star with a few sparks;
+//  - two lasers leave the star: A traces OJM, B traces SYSTEMS; the logo fills white, a small "powered by CANertia"
+//    appears under it, hold;
+//  - the logo returns to its outline, the same two lasers run the outlines again and take them away, then fly to the
+//    roof apex of the car and meet there (small star);
+//  - they split into two balls that draw the car (front, rear), the laser adds the window and the side line, the wing
+//    rises: the last frame is the first UI frame (the UI car in the UI stroke).
+// Timing: the approved preview timeline (animation ms) played 1.25x faster, with the hold of the logo and the text
+// stretched to 1.3 s; total 6.98 s. Every phase is a pure function of the elapsed time (geometry built once, no
+// allocation), so any frame can be repainted rectangle by rectangle.
+static constexpr uint16_t LOGO_WHITE=0xFFFF,LASER_LINE=0xDF3F,TITAN_WING=0x2ADF;
+// The car ends exactly in the first UI frame: body alpha = UI dim 0.9, the UI white.
 static constexpr uint16_t STARTUP_WHITE_UI=0xF79D;static constexpr uint8_t STARTUP_BODY_ALPHA=230;
-static constexpr uint32_t STARTUP_HOLD_MS=900,STARTUP_CLOSE_MS=800,STARTUP_TITAN_MS=1100,STARTUP_FILL_MS=850;
-static constexpr float INF_CX=233,INF_CY=224,INF_RX=150,INF_RY=52,INF_LX=INF_CX-INF_RX;
-static float halo_soft(float p){p=clamp_float(p,0,1);return p*p*p*(10+p*(-15+6*p));}
-static float halo_phase(float p,float a,float b){return clamp_float((p-a)/(b-a),0,1);}
+// Timeline of the approved preview (animation ms).
+static constexpr float ST_IN0=150,ST_HIT=1250,ST_FADE0=1300,ST_FADE1=1800,ST_LASER0=1350,ST_LASER1=2900,
+ ST_FILL0=2800,ST_FILL1=3600,ST_TXT0=3700,ST_TXT1=4300,ST_UNFILL0=4800,ST_UNFILL1=5250,ST_ERASE0=5150,ST_ERASE1=6100,
+ ST_HOP1=6450,ST_CAR0=6450,ST_CAR1=7250,ST_DET0=7000,ST_DET1=7600,ST_WING0=7140,ST_END=7600;
+// Playback: 1.25x faster, the hold (TXT1..UNFILL0) stretched to 1300 ms.
+static constexpr float ST_SPEED=1.25f,ST_HOLD_OUT=1300;
+static constexpr uint32_t STARTUP_HOLD_AT=(uint32_t)(ST_TXT1/ST_SPEED),STARTUP_HOLD_END=STARTUP_HOLD_AT+(uint32_t)ST_HOLD_OUT;
+static constexpr uint32_t STARTUP_CAR_AT=STARTUP_HOLD_END+(uint32_t)((ST_HOP1-ST_UNFILL0)/ST_SPEED);
+static constexpr uint32_t startup_total_ms=STARTUP_HOLD_END+(uint32_t)((ST_END-ST_UNFILL0)/ST_SPEED);
+static_assert(STARTUP_HOLD_AT==3440 && STARTUP_HOLD_END==4740 && STARTUP_CAR_AT==6060 && startup_total_ms==6980,"timeline");
+// This face is the middle Torus of the box: the balls start 40 px outside the outer faces (560 px pitch).
+static constexpr float ST_C=233,ST_BALL_FROM=833;
+static float startup_anim(uint32_t e){
+ if(e>=startup_total_ms)return ST_END;
+ if(e<STARTUP_HOLD_AT)return e*ST_SPEED;
+ if(e<STARTUP_HOLD_END)return ST_TXT1+(e-STARTUP_HOLD_AT)*((ST_UNFILL0-ST_TXT1)/ST_HOLD_OUT);
+ return ST_UNFILL0+(e-STARTUP_HOLD_END)*ST_SPEED;
+}
+static float st_lin(float t,float a,float b){return t<=a?0.f:t>=b?1.f:(t-a)/(b-a);}
+static float st_ease(float t,float a,float b){return smooth(st_lin(t,a,b));}
+static float st_sine(float t,float a,float b){const float p=st_lin(t,a,b);return p<=0?0.f:p>=1?1.f:-(cosf(PI*p)-1)*.5f;}
 
 // chunk: bounding boxes of 16 segments each, so a rectangle skips whole parts of a long polyline.
 struct HaloTrack {ArtPoint *p;float *cum;uint16_t n;float total;HaloBox *chunk=nullptr;};
@@ -35,128 +59,89 @@ static void halo_chunks(HaloTrack &t,HaloBox *boxes){
 }
 static void halo_measure(HaloTrack &t){t.cum[0]=0;for(uint16_t i=1;i<t.n;++i)t.cum[i]=t.cum[i-1]+hypotf(t.p[i].x-t.p[i-1].x,t.p[i].y-t.p[i-1].y);t.total=t.cum[t.n-1];}
 
-static constexpr int CUBIC_N=72,INF_N=420,HALF_A_N=210,HALF_B_N=211;
-static constexpr int TRACK_A_N=CUBIC_N+HALF_A_N-1,TRACK_B_N=CUBIC_N+HALF_B_N-1+CUBIC_N-1;
-static ArtPoint inf_pts[INF_N],track_a_pts[TRACK_A_N],track_b_pts[TRACK_B_N],tour_pts[HALO_CONTOUR_POINTS];
-static float half_a_cum[HALF_A_N],half_b_cum[HALF_B_N],track_a_cum[TRACK_A_N],track_b_cum[TRACK_B_N],tour_cum[HALO_CONTOUR_POINTS];
-static HaloTrack half_a{inf_pts,half_a_cum,HALF_A_N,0},half_b{inf_pts+HALF_A_N-1,half_b_cum,HALF_B_N,0};
-static HaloTrack track_a{track_a_pts,track_a_cum,TRACK_A_N,0},track_b{track_b_pts,track_b_cum,TRACK_B_N,0};
-static HaloTrack tour[HALO_CONTOUR_COUNT];
-static HaloBox half_a_boxes[(HALF_A_N+TRACK_CHUNK-2)/TRACK_CHUNK],half_b_boxes[(HALF_B_N+TRACK_CHUNK-2)/TRACK_CHUNK];
-static HaloBox tour_boxes[HALO_CONTOUR_POINTS/TRACK_CHUNK+HALO_CONTOUR_COUNT+1];static uint16_t tour_box_used=0;
-static float tour_len=0,start_e=0,start_h1=0,start_lk=0;
-static constexpr int DIST_MAX=3400;
-static float dist_at[DIST_MAX];
-static uint16_t trace_end=0,close_at=0;
-static uint32_t startup_draw_ms=0,startup_hold_end=0,startup_titan_at=0,startup_total_ms=0,startup_fill_start=0;
-static float ribbon_taper[56];
+// ---- geometry, built once ----
+// The two laser routes: every contour of a laser in order, closed; the segment into a contour's first point is the
+// jump from the previous contour (the laser glides over it, no line is drawn there).
+static constexpr uint16_t LASER_POINTS=HALO_LASER_A_POINTS+HALO_LASER_B_POINTS;
+static ArtPoint laser_pts[LASER_POINTS];static float laser_cum[LASER_POINTS];static uint8_t laser_jump[LASER_POINTS];
+static HaloBox laser_boxes[LASER_POINTS/TRACK_CHUNK+4];
+struct LaserTrack {HaloTrack t;const uint8_t *jump;};
+static LaserTrack laser[2];
+// The car: cumulative lengths of the six UI paths; the rear ball runs paths 1, 5, 4 in turn.
+static constexpr int CAR_MAX_POINTS=81;
+static float car_cum[6][CAR_MAX_POINTS];static float car_len[6];
+static constexpr uint8_t CAR_REAR[3]={1,5,4};static float car_gap[2],car_rear_total=0;
 static bool startup_ready=false;
-
-static void halo_cubic(ArtPoint *out,ArtPoint a,ArtPoint b,ArtPoint c,ArtPoint d){
- for(int i=0;i<CUBIC_N;++i){float p=i/(float)(CUBIC_N-1),q=1-p;
-  out[i]={q*q*q*a.x+3*q*q*p*b.x+3*q*p*p*c.x+p*p*p*d.x,q*q*q*a.y+3*q*q*p*b.y+3*q*p*p*c.y+p*p*p*d.y};}
-}
-static ArtPoint tour_point(uint8_t i,float f){return halo_track_at(tour[i],clamp_float(f,0,1)*tour[i].total);}
-struct TourHead {uint8_t i;float p;};
-static TourHead tour_head(float q){
- float l=clamp_float(q,0,1)*tour_len;
- for(uint8_t i=0;i<HALO_CONTOUR_COUNT;++i){if(l<=tour[i].total || i==HALO_CONTOUR_COUNT-1)return {i,min(1.f,tour[i].total>0?l/tour[i].total:1.f)};l-=tour[i].total;}
- return {0,0};
-}
 static void startup_prepare(){
  if(startup_ready)return;
- for(int i=0;i<INF_N;++i){float a=-PI/2+2*PI*i/(INF_N-1);inf_pts[i]={INF_CX+INF_RX*sinf(a),INF_CY+INF_RY*sinf(2*a)};}
- halo_measure(half_a);halo_measure(half_b);halo_chunks(half_a,half_a_boxes);halo_chunks(half_b,half_b_boxes);
- uint16_t o=0;
- for(uint8_t i=0;i<HALO_CONTOUR_COUNT;++i){
-  const auto &c=HALO_CONTOURS[i];
-  for(uint16_t k=0;k<c.count;++k)tour_pts[o+k]={c.points[k].x,c.points[k].y};
-  tour[i]={tour_pts+o,tour_cum+o,c.count,0};halo_measure(tour[i]);tour_len+=tour[i].total;o+=c.count;
-  halo_chunks(tour[i],tour_boxes+tour_box_used);tour_box_used+=(c.count+TRACK_CHUNK-2)/TRACK_CHUNK;
+ uint16_t o=0,boxes=0;
+ for(uint8_t k=0;k<2;++k){
+  const uint16_t first=o;const uint8_t c0=k?HALO_LASER_A_CONTOURS:0,c1=k?HALO_CONTOUR_COUNT:HALO_LASER_A_CONTOURS;
+  for(uint8_t i=c0;i<c1;++i){const auto &c=HALO_CONTOURS[i];
+   for(uint16_t j=0;j<c.count;++j){laser_pts[o]={c.points[j].x,c.points[j].y};laser_jump[o]=(j==0 && o>first);++o;}}
+  laser[k].t={laser_pts+first,laser_cum+first,(uint16_t)(o-first),0};laser[k].jump=laser_jump+first;
+  halo_measure(laser[k].t);halo_chunks(laser[k].t,laser_boxes+boxes);boxes+=(laser[k].t.n+TRACK_CHUNK-2)/TRACK_CHUNK;
  }
- const ArtPoint t0=tour_point(0,0),t1=tour_point(0,.02f);
- float tx=t1.x-t0.x,ty=t1.y-t0.y,tl=hypotf(tx,ty);if(tl<1e-6f)tl=1;tx/=tl;ty/=tl;
- ArtPoint entry[CUBIC_N],link[CUBIC_N];
- halo_cubic(entry,{INF_CX-252,INF_CY+46},{INF_CX-205,INF_CY+42},{INF_LX,INF_CY+46},{INF_LX,INF_CY});
- halo_cubic(link,{INF_LX,INF_CY},{INF_LX,INF_CY-34},{t0.x-tx*34,t0.y-ty*34},t0);
- // Ball A: entry from the left + first half. Ball B: mirrored entry + second half + link into the O.
- int n=0;for(int i=0;i<CUBIC_N;++i)track_a_pts[n++]=entry[i];for(int i=1;i<HALF_A_N;++i)track_a_pts[n++]=inf_pts[i];
- n=0;for(int i=0;i<CUBIC_N;++i)track_b_pts[n++]={2*INF_CX-entry[i].x,entry[i].y};
- for(int i=1;i<HALF_B_N;++i)track_b_pts[n++]=inf_pts[HALF_A_N-1+i];for(int i=1;i<CUBIC_N;++i)track_b_pts[n++]=link[i];
- halo_measure(track_a);halo_measure(track_b);
- float le=0,lk=0;for(int i=1;i<CUBIC_N;++i){le+=hypotf(entry[i].x-entry[i-1].x,entry[i].y-entry[i-1].y);lk+=hypotf(link[i].x-link[i-1].x,link[i].y-link[i-1].y);}
- start_e=le;start_h1=half_a.total;start_lk=lk;
- // One constant speed for both halves, a smooth ramp through the link, the laser at constant speed, a short ease-out.
- const float V1=.5f,VL=1.72f,lend=start_e+start_h1+start_lk+tour_len;
- float d=0,tm=0;int next=1;dist_at[0]=0;int count=1;
- while(d<lend && count<DIST_MAX){
-  float v=d<start_e+start_h1?V1:d<start_e+start_h1+start_lk?V1+(VL-V1)*halo_soft((d-start_e-start_h1)/start_lk):VL*(.35f+.65f*halo_soft((lend-d)/120));
-  d+=v*.25f;tm+=.25f;if(tm>=next){dist_at[count++]=min(d,lend);++next;}
- }
- if(count<DIST_MAX && dist_at[count-1]<lend)dist_at[count++]=lend; // the tour always completes
- trace_end=count-1;close_at=0;while(close_at<trace_end && dist_at[close_at]<start_e+start_h1)++close_at;
- startup_fill_start=trace_end-60;
- startup_draw_ms=(uint32_t)ceilf(startup_fill_start+STARTUP_FILL_MS+150);
- startup_hold_end=startup_draw_ms+STARTUP_HOLD_MS;startup_titan_at=startup_hold_end+STARTUP_CLOSE_MS;
- startup_total_ms=startup_titan_at+STARTUP_TITAN_MS;
- for(int i=0;i<56;++i)ribbon_taper[i]=powf(i/55.f,.72f);
+ for(int i=0;i<6;++i){const auto &p=ART_PATHS[i];car_cum[i][0]=0;
+  for(int k=1;k<p.count && k<CAR_MAX_POINTS;++k)car_cum[i][k]=car_cum[i][k-1]+hypotf(p.points[k].x-p.points[k-1].x,p.points[k].y-p.points[k-1].y);
+  car_len[i]=car_cum[i][p.count-1];}
+ car_rear_total=car_len[CAR_REAR[0]];
+ for(int g=0;g<2;++g){const auto &a=ART_PATHS[CAR_REAR[g]],&b=ART_PATHS[CAR_REAR[g+1]];
+  car_gap[g]=hypotf(b.points[0].x-a.points[a.count-1].x,b.points[0].y-a.points[a.count-1].y);car_rear_total+=car_gap[g]+car_len[CAR_REAR[g+1]];}
  startup_ready=true;
 }
-static uint8_t startup_stage(uint32_t e){return e<startup_draw_ms?0:e<startup_hold_end?1:e<startup_titan_at?2:3;}
+static uint8_t startup_stage(uint32_t e){return e<STARTUP_HOLD_AT?0:e<STARTUP_HOLD_END?1:e<STARTUP_CAR_AT?2:3;}
 
-// ---- shared pieces ----
-static void halo_star(float x,float y,float alpha,float size){
- if(alpha<=0)return;
- art_dot(g_frame,x,y,size*2.5f,STARTUP_WHITE,alpha8(.038f*alpha*.72f));
- art_dot(g_frame,x,y,size*1.65f,STARTUP_WHITE,alpha8(.075f*alpha*.72f));
- art_dot(g_frame,x,y,size,STARTUP_WHITE,alpha8(alpha));
- art_dot(g_frame,x-.8f,y-.9f,size*.31f,STARTUP_WHITE,alpha8(alpha));
+// ---- primitives ----
+// A straight stroke from (x0,y0) to (x1,y1) whose half width and opacity change linearly from the start to the end
+// (antialiased across): the ribbon behind a ball, the rays of the stars.
+static void HALO_HOT halo_wedge(float x0,float y0,float x1,float y1,float w0,float w1,float a0,float a1,uint16_t color){
+ const float dx=x1-x0,dy=y1-y0,l2=dx*dx+dy*dy;if(l2<1e-4f || (a0<=0 && a1<=0))return;
+ const float inv=1/l2,len=sqrtf(l2),nx=-dy/len,ny=dx/len,wm=max(w0,w1)+1;
+ int bx0=(int)floorf(min(x0,x1)-wm),by0=(int)floorf(min(y0,y1)-wm),bx1=(int)ceilf(max(x0,x1)+wm),by1=(int)ceilf(max(y0,y1)+wm);
+ if(!clip_box(bx0,by0,bx1,by1))return;
+ for(int y=by0;y<=by1;++y){uint16_t *row=halo_row(y);const float py=y+.5f-y0;
+  for(int x=bx0;x<=bx1;++x){const float px=x+.5f-x0,t=(px*dx+py*dy)*inv;if(t<0 || t>1)continue;
+   const float cover=w0+(w1-w0)*t+.5f-fabsf(px*nx+py*ny);if(cover<=0)continue;
+   const float a=(a0+(a1-a0)*t)*min(1.f,cover);const uint8_t a8=(uint8_t)(a*255+.5f);if(!a8)continue;
+   HALO_COUNT(6);halo_put(row,x,color,a8);}}
 }
-static void HALO_HOT halo_polyline(const HaloTrack &t,float length,float radius,uint16_t color,uint8_t alpha){
- if(!alpha || length<=0)return;
- const float pad=radius+2;
+// White ball with a tapering ribbon behind it (ux,uy = unit direction of motion).
+static void halo_comet(float x,float y,float ux,float uy,float len,float v){
+ if(v<=0)return;
+ if(clip_hits(min(x,x-ux*len)-6,min(y,y-uy*len)-6,max(x,x-ux*len)+6,max(y,y-uy*len)+6))
+  halo_wedge(x,y,x-ux*len,y-uy*len,3.2f,0,230/255.f*v,0,LOGO_WHITE);
+ art_dot(g_frame,x,y,4.2f,LOGO_WHITE,alpha8(v));
+}
+// A star: rays fading from the centre to their ends, a white core.
+struct StarRay {float ux,uy,len;};
+static void halo_star(float cx,float cy,const StarRay *rays,int count,float half,float v,float core){
+ if(v<=0)return;
+ for(int i=0;i<count;++i){const float dx=rays[i].ux*rays[i].len*v,dy=rays[i].uy*rays[i].len*v;
+  if(!clip_hits(cx-fabsf(dx)-2,cy-fabsf(dy)-2,cx+fabsf(dx)+2,cy+fabsf(dy)+2))continue;
+  halo_wedge(cx,cy,cx+dx,cy+dy,half,half,v,0,LOGO_WHITE);halo_wedge(cx,cy,cx-dx,cy-dy,half,half,v,0,LOGO_WHITE);}
+ art_dot(g_frame,cx,cy,core,LOGO_WHITE,alpha8(v));
+}
+static constexpr float ST_R2=.70710678f;
+static constexpr StarRay HIT_RAYS[4]={{1,0,80},{0,1,30},{ST_R2,ST_R2,10},{-ST_R2,ST_R2,10}},APEX_RAYS[2]={{1,0,44},{0,1,18}};
+// Polyline of a laser between two lengths (the jumps between contours are not drawn).
+static void HALO_HOT laser_outline(const LaserTrack &l,float lo,float hi,uint8_t alpha){
+ const HaloTrack &t=l.t;if(!alpha || hi<=lo)return;
  for(uint16_t c=0;c*TRACK_CHUNK+1<t.n;++c){
   const uint16_t first=c*TRACK_CHUNK+1,last=min((uint16_t)(t.n-1),(uint16_t)(c*TRACK_CHUNK+TRACK_CHUNK));
-  if(t.cum[first-1]>=length)break;
-  if(t.chunk){const auto &b=t.chunk[c];if(!clip_hits(b.x0-pad,b.y0-pad,b.x1+pad,b.y1+pad))continue;}
+  if(t.cum[first-1]>=hi)break;
+  if(t.cum[last]<=lo)continue;
+  const auto &b=t.chunk[c];if(!clip_hits(b.x0-3,b.y0-3,b.x1+3,b.y1+3))continue;
   for(uint16_t i=first;i<=last;++i){
-   if(t.cum[i-1]>=length)break;
-   ArtPoint a=t.p[i-1],b=t.p[i];
-   if(t.cum[i]>length){float f=(length-t.cum[i-1])/(t.cum[i]-t.cum[i-1]);b={a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f};}
-   art_line(g_frame,a.x,a.y,b.x,b.y,radius,color,alpha);
+   const float s0=t.cum[i-1],s1=t.cum[i];
+   if(s0>=hi)break;
+   if(s1<=lo || l.jump[i] || s1<=s0)continue;
+   const ArtPoint p0=t.p[i-1],p1=t.p[i];ArtPoint a=p0,b=p1;
+   if(s0<lo){const float f=(lo-s0)/(s1-s0);a={p0.x+(p1.x-p0.x)*f,p0.y+(p1.y-p0.y)*f};}
+   if(s1>hi){const float f=(hi-s0)/(s1-s0);b={p0.x+(p1.x-p0.x)*f,p0.y+(p1.y-p0.y)*f};}
+   art_line(g_frame,a.x,a.y,b.x,b.y,.5f,LASER_LINE,alpha);
   }
  }
-}
-// The white ribbon of the approved signature, along any track (travel and span as fractions of the track).
-// The same frame paints many rectangles: the geometry is built once per frame and then only drawn (clipped).
-struct RibbonPiece {ArtPoint a,b;float nx,ny,w,z;};
-struct RibbonCache {const HaloTrack *t=nullptr;float travel=-1,span=0,band=0,twist=0;HaloBox box;ArtPoint head{0,0};int used=0;RibbonPiece pieces[55];};
-static RibbonCache ribbon_cache[2];
-static HaloBox halo_ribbon(const HaloTrack &t,float travel,float span,float alpha,float band,float twist,bool draw){
- HaloBox box;if(alpha<=0)return box;
- constexpr int count=56;
- RibbonCache &c=ribbon_cache[&t==&track_a?0:1];
- if(c.t!=&t || c.travel!=travel || c.span!=span || c.band!=band || c.twist!=twist){
-  c.t=&t;c.travel=travel;c.span=span;c.band=band;c.twist=twist;c.box=HaloBox{};c.used=0;
-  ArtPoint pts[count];float depth[count];
-  const float begin=max(0.f,travel-span);
-  for(int i=0;i<count;++i){float f=begin+(travel-begin)*i/(count-1);pts[i]=halo_track_at(t,f*t.total);depth[i]=.5f+.5f*sinf(f*2*PI*4+twist);c.box.add(pts[i].x,pts[i].y,10);}
-  for(int i=1;i<count;++i){
-   const float dx=pts[i].x-pts[i-1].x,dy=pts[i].y-pts[i-1].y,l=sqrtf(dx*dx+dy*dy);if(l<.001f)continue;
-   const float z=clamp_float(depth[i],0,1);RibbonPiece piece={pts[i-1],pts[i],-dy/l,dx/l,band*(.23f+.77f*z)*ribbon_taper[i],z};
-   int at=c.used;while(at>0 && c.pieces[at-1].z>z){c.pieces[at]=c.pieces[at-1];--at;}c.pieces[at]=piece;++c.used;
-  }
-  c.head=pts[count-1];
- }
- box=c.box;
- if(!draw || !clip_hits(box.x0,box.y0,box.x1,box.y1))return box;
- for(int i=0;i<c.used;++i){const auto &p=c.pieces[i];const float off=p.w*.42f;
-  art_line(g_frame,p.a.x,p.a.y,p.b.x,p.b.y,max(.2f,p.w*.5f),STARTUP_WHITE,alpha8(alpha*(.18f+.52f*p.z)));
-  art_line(g_frame,p.a.x+p.nx*off,p.a.y+p.ny*off,p.b.x+p.nx*off,p.b.y+p.ny*off,.35f,STARTUP_WHITE,alpha8(alpha*(.35f+.6f*p.z)));
-  if(p.w>3)art_line(g_frame,p.a.x-p.nx*off,p.a.y-p.ny*off,p.b.x-p.nx*off,p.b.y-p.ny*off,.25f,STARTUP_WHITE,alpha8(alpha*.12f));
- }
- halo_star(c.head.x,c.head.y,alpha,3.05f);
- return box;
 }
 // Ink is stored row by row, sorted by x: per row only the run inside the clip is visited (binary search).
 static size_t logo_ink_at(size_t lo,size_t hi,uint16_t offset){
@@ -176,63 +161,38 @@ static void HALO_HOT logo_draw(uint8_t alpha){
    halo_put(line,SIGNATURE_X+x,LOGO_WHITE,halo_mul(px.alpha,alpha));}
  }
 }
-static float spark_hash(float i){float x=sinf(i*12.9898f+78.233f)*43758.5453f;return x-floorf(x);}
+static void HALO_HOT canertia_draw(uint8_t alpha){
+ if(!alpha)return;
+ int x0=CANERTIA_X,y0=CANERTIA_Y,x1=CANERTIA_X+CANERTIA_W-1,y1=CANERTIA_Y+CANERTIA_H-1;
+ if(!clip_box(x0,y0,x1,y1))return;
+ for(int y=y0;y<=y1;++y){uint16_t *row=halo_row(y);const uint8_t *src=CANERTIA_MASK+(size_t)(y-CANERTIA_Y)*CANERTIA_W;
+  for(int x=x0;x<=x1;++x){const uint8_t m=pgm_read_byte(src+x-CANERTIA_X);if(m){HALO_COUNT(5);halo_put(row,x,LOGO_WHITE,halo_mul(m,alpha));}}}
+}
+// One of the six UI car paths up to a length, in the UI stroke: a finished path equals the UI body pixel for pixel.
+static void HALO_HOT car_path(int index,float len){
+ if(len<=0)return;
+ const auto &p=ART_PATHS[index];const float *cum=car_cum[index];const HaloBox *boxes=art_chunks(index);
+ for(int c=0;c*ART_CHUNK<p.count-1;++c){
+  if(cum[c*ART_CHUNK]>=len)break;
+  const auto &bx=boxes[c];if(!clip_hits(bx.x0-3,bx.y0-3,bx.x1+3,bx.y1+3))continue;
+  for(int i=c*ART_CHUNK;i<min((int)p.count-1,c*ART_CHUNK+ART_CHUNK);++i){
+   if(cum[i]>=len)break;
+   auto a=p.points[i],b=p.points[i+1];
+   if(cum[i+1]>len){const float f=(len-cum[i])/(cum[i+1]-cum[i]);b={a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f};}
+   art_line(g_frame,a.x,a.y,b.x,b.y,.85f,WHITE,STARTUP_BODY_ALPHA);
+  }
+ }
+}
+static ArtPoint car_point(int index,float d,ArtPoint *dir=nullptr){
+ const auto &p=ART_PATHS[index];const float *cum=car_cum[index];
+ int i=1;while(i<p.count-1 && cum[i]<d)++i;
+ const auto a=p.points[i-1],b=p.points[i];const float seg=cum[i]-cum[i-1],f=seg>0?clamp_float((d-cum[i-1])/seg,0,1):0;
+ if(dir){const float l=max(1e-4f,seg);*dir={(b.x-a.x)/l,(b.y-a.y)/l};}
+ return {a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f};
+}
 
-// ---- the drawing phase as a pure function of time ----
-struct StartupFrame {
- float tm,dB,dA,tourD,k,infA,aOut,q,outline,bright;TourHead head;int frame;
-};
-static StartupFrame startup_frame(uint32_t tm_ms){
- StartupFrame f;f.tm=tm_ms;
- f.dB=dist_at[min((uint32_t)trace_end,tm_ms)];f.dA=min(f.dB,start_e+start_h1);
- f.tourD=f.dB-start_e-start_h1-start_lk;
- f.k=clamp_float((f.dA-start_e)/start_h1,0,1);
- f.infA=.5f*(1-halo_soft((f.tm-close_at)/380.f));
- f.aOut=clamp_float((f.tm-close_at)/220.f,0,1);
- // From the end of the track on the tour is complete (on the board the sums round a hair below tour_len with FMA,
- // so q stayed at 0.99999 and the laser head kept shining on the last letter through the fill).
- f.q=tm_ms>=trace_end?1.f:clamp_float(f.tourD/tour_len,0,1);f.head=tour_head(f.q);
- f.outline=1-halo_soft(halo_phase(f.tm,startup_fill_start+STARTUP_FILL_MS*.4f,startup_fill_start+STARTUP_FILL_MS));
- f.bright=f.tm>startup_fill_start?halo_soft((f.tm-startup_fill_start)/(float)STARTUP_FILL_MS):0;
- f.frame=(int)floorf(f.tm/4400.f*900);
- return f;
-}
-static float ball_a_alpha(const StartupFrame &f){return .88f*halo_soft(f.tm/80)*(1-halo_soft(f.aOut));}
-static float ball_b_alpha(const StartupFrame &f){return f.tourD<30?.88f*halo_soft(f.tm/80)*(1-halo_soft((f.tourD+10)/40)):0;}
-static ArtPoint spark_pos(const StartupFrame &f,int k,float &alpha){
- const float age=(k+.5f)*.004f,te=f.q-age*1.2f;alpha=0;if(te<=0)return {0,0};
- const auto e=tour_head(te);const ArtPoint o=tour_point(e.i,e.p);const float seed=f.frame-k;
- alpha=1-age/.04f;
- return {o.x+(spark_hash(seed)-.5f)*120*age,o.y-(40+spark_hash(seed+3)*60)*age+900*age*age};
-}
-static void startup_draw_phase(uint32_t tm_ms){
- const auto f=startup_frame(tm_ms);
- // The infinity: both halves grow together; the line fades once it is closed.
- if(f.infA>0){halo_polyline(half_a,f.k*half_a.total,.45f,STARTUP_WHITE,alpha8(f.infA));halo_polyline(half_b,f.k*half_b.total,.45f,STARTUP_WHITE,alpha8(f.infA));}
- if(f.aOut<1)halo_ribbon(track_a,clamp_float(f.dA/track_a.total,0,1),.11f,ball_a_alpha(f),5,-f.tm/900,true);
- if(f.aOut>0 && f.aOut<1)art_dot(g_frame,INF_CX+INF_RX,INF_CY,3+8*f.aOut,STARTUP_WHITE,alpha8(.4f*(1-f.aOut)));
- if(ball_b_alpha(f)>0)halo_ribbon(track_b,clamp_float(f.dB/track_b.total,0,1),.11f,ball_b_alpha(f),5,f.tm/900,true);
- // Laser: outline tour and sparks; then the whole logo brightens at once (white only).
- if(f.tourD>0 && f.outline>0){const uint8_t a=alpha8(.85f*f.outline);
-  for(uint8_t i=0;i<=f.head.i;++i)halo_polyline(tour[i],(i<f.head.i?1:f.head.p)*tour[i].total,.45f,LASER_LINE,a);}
- if(f.q>0 && f.q<1){
-  const ArtPoint h=tour_point(f.head.i,f.head.p);halo_star(h.x,h.y,1,2.6f);
-  for(int k=0;k<10;++k){float a;ArtPoint s=spark_pos(f,k,a);if(a>0)art_dot(g_frame,s.x,s.y,.9f,LASER_SPARK,alpha8(a));}
- }
- if(f.bright>0)logo_draw(alpha8(f.bright));
-}
-static void startup_close(uint32_t e){
- const float u=.54f+.16f*(e-startup_hold_end)/(float)STARTUP_CLOSE_MS,p=smooth((u-.54f)/.11f);
- if(p<1){auto previous=art_clip;int half=(int)ceilf(SIGNATURE_W*.5f*(1-p));
-  int x=max((int)previous.x,233-half),y=max((int)previous.y,(int)SIGNATURE_Y);
-  int right=min((int)(previous.x+previous.w),233+half),bottom=min((int)(previous.y+previous.h),(int)(SIGNATURE_Y+SIGNATURE_H));
-  art_clip={(int16_t)x,(int16_t)y,(int16_t)max(0,right-x),(int16_t)max(0,bottom-y)};logo_draw(255);art_clip=previous;
-  art_dot(g_frame,233,233,2.5f,LOGO_WHITE,alpha8(smooth(p)));
- }
- if(u>.635f){float q=smooth((u-.635f)/.065f);art_dot(g_frame,233,233-34*q,2.5f,LOGO_WHITE,alpha8(1-halo_phase(u,.69f,.70f)));}
-}
 // The Active Aero wing: a flush airfoil that is part of the deck line (white edges, blue fill), lifting around
-// its leading edge at 392,232 (model space, mapped by scale s and offset ox,oy). Shared by the Titan and the UI.
+// its leading edge at 392,232 (model space, mapped by scale s and offset ox,oy). Shared by the startup and the UI.
 static void halo_wing(float s,float ox,float oy,float deg,float alpha,float zoom){
  if(alpha<=0.002f)return;
  const float A=deg*HALO_DEG+atan2f(1,18.6f),ch=hypotf(18.6f,1),dx=cosf(A),dy=-sinf(A),nx=sinf(A),ny=cosf(A);
@@ -245,97 +205,190 @@ static void halo_wing(float s,float ox,float oy,float deg,float alpha,float zoom
  const float la=.55f*alpha*min(1.f,deg/4+zoom);
  if(la>0)for(int i=1;i<17;++i)art_line(g_frame,lower[i-1].x,lower[i-1].y,lower[i].x,lower[i].y,.55f,STARTUP_WHITE_UI,alpha8(la));
 }
-static float startup_wing_target();  // the selected Aero wing angle (from the UI), so the Titan hands over seamlessly
-static float startup_titan_time(uint32_t e){return (e-startup_titan_at)*1280.f/STARTUP_TITAN_MS;}
-static float startup_wing_alpha(float time){return time>770?smooth((time-770)/120.f):0;}
-static float startup_wing_angle(float time){const float u=clamp_float((time-770)/460.f,0,1),q=u-1;return startup_wing_target()*(1+1.6f*q*q*q+.6f*q*q);}
-static void startup_titan(uint32_t e){
- const float time=startup_titan_time(e);
- for(int i=0;i<6;++i){float delay=i<2?0:i==2?130:260;path_draw(g_frame,i,smooth((time-delay)/900.f),STARTUP_BODY_ALPHA,true);}
- halo_wing(1,0,0,startup_wing_angle(time),startup_wing_alpha(time),0);
+static float startup_wing_target();  // the selected Aero wing angle (from the UI), so the car hands over seamlessly
+static float startup_wing_alpha(float t){return t>ST_WING0?smooth((t-ST_WING0)/120.f):0;}
+static float startup_wing_angle(float t){const float u=clamp_float((t-ST_WING0)/460.f,0,1),q=u-1;return startup_wing_target()*(1+1.6f*q*q*q+.6f*q*q);}
+
+// ---- the scene as a pure function of the animation time t ----
+static float st_ball_x(int k,float t){const float from=k?ST_C+ST_BALL_FROM:ST_C-ST_BALL_FROM;return from+(ST_C-from)*st_lin(t,ST_IN0,ST_HIT);}
+static float st_line_alpha(float t){return t>=ST_IN0 && t<ST_FADE1?200/255.f*(1-st_ease(t,ST_FADE0,ST_FADE1)):0;}
+static float laser_head_s(int k,float t){
+ if(t>=ST_LASER1)return laser[k].t.total;
+ float p=st_lin(t,ST_LASER0,ST_LASER1);if(p>.9f)p=.9f+.1f*sinf((p-.9f)/.1f*PI*.5f);  // gentle arrival
+ return laser[k].t.total*p;
 }
+static float laser_erase_s(int k,float t){return t<ST_ERASE0?0.f:laser[k].t.total*st_sine(t,ST_ERASE0,ST_ERASE1);}
+// Outline opacity: dissolves into the fill, returns when the fill goes.
+static float st_outline_alpha(float t){return t<ST_UNFILL0?1-st_ease(t,ST_FILL0,ST_FILL1):st_ease(t,ST_UNFILL0,ST_UNFILL1);}
+static float st_fill(float t){return st_ease(t,ST_FILL0,ST_FILL1)*(1-st_ease(t,ST_UNFILL0,ST_UNFILL1));}
+static float st_text(float t){return .82f*st_ease(t,ST_TXT0,ST_TXT1)*(1-st_ease(t,ST_UNFILL0,ST_UNFILL0+300));}
+struct LaserRange {float lo,hi;};
+static LaserRange laser_range(int k,float t){
+ if(t<ST_LASER0)return {0,0};
+ if(t>=ST_ERASE1)return {laser[k].t.total,laser[k].t.total};  // all taken away (an empty range at the end)
+ return {laser_erase_s(k,t),laser_head_s(k,t)};
+}
+// What moves at the head of a laser (and before it, of its ball): kind 1 = ball with a ribbon, 2 = laser dot with
+// sparks, 3 = small laser dot with sparks (car details).
+struct StHead {uint8_t kind=0;float x=0,y=0,ux=1,uy=0,len=0,v=1,spin=0;};
+static StHead st_unit(StHead h,float dx,float dy){const float l=hypotf(dx,dy);if(l>1e-4f){h.ux=dx/l;h.uy=dy/l;}else{h.ux=0;h.uy=-1;}return h;}
+static StHead laser_head(int k,float t){
+ StHead h;
+ if(t>=ST_IN0 && t<ST_HIT){h.kind=1;h.x=st_ball_x(k,t);h.y=ST_C;h.ux=k?-1:1;h.uy=0;h.len=70;return h;}
+ const HaloTrack &tr=laser[k].t;
+ if(t>=ST_HIT && t<ST_LASER0){const ArtPoint p=tr.p[0];const float q=st_sine(t,ST_HIT,ST_LASER0);
+  h=st_unit(h,p.x-ST_C+.01f,p.y-ST_C);h.kind=1;h.x=ST_C+(p.x-ST_C)*q;h.y=ST_C+(p.y-ST_C)*q;h.len=26;return h;}
+ float s=-1;
+ if(t>=ST_LASER0 && t<ST_LASER1)s=laser_head_s(k,t);
+ else if(t>=ST_ERASE0 && t<ST_ERASE1)s=laser_erase_s(k,t);
+ if(s>=0 && s<tr.total-.5f){const ArtPoint p=halo_track_at(tr,s);h.kind=2;h.x=p.x;h.y=p.y;h.spin=k?2.f:0.f;return h;}
+ if(t>=ST_ERASE1 && t<ST_HOP1){  // fly to the roof apex
+  const ArtPoint e=tr.p[tr.n-1],a=ART_PATHS[0].points[0];const float q=st_sine(t,ST_ERASE1,ST_HOP1);
+  h=st_unit(h,a.x-e.x,-2*(e.y-a.y)*(1-q));if(h.ux==0 && h.uy==-1)h=st_unit(h,a.x-e.x,a.y-e.y);
+  h.kind=1;h.x=e.x+(a.x-e.x)*q;h.y=a.y+(e.y-a.y)*(1-q)*(1-q);h.len=30;return h;}
+ return h;
+}
+static float st_car_k(float t){
+ if(t>=ST_CAR1)return 1;
+ float k=st_lin(t,ST_CAR0,ST_CAR1);if(k>.85f)k=.85f+.15f*sinf((k-.85f)/.15f*PI*.5f);return k;
+}
+// Lengths of the six car paths at time t, and the heads drawing them (front, rear balls; window, side dots).
+struct CarState {float len[6];StHead head[4];};
+static CarState car_state(float t){
+ CarState c;for(auto &l:c.len)l=0;
+ if(t<ST_CAR0)return c;
+ const float k=st_car_k(t),kd=st_sine(t,ST_DET0,ST_DET1);
+ c.len[0]=k>=1?car_len[0]:k*car_len[0];
+ if(k>0 && k<1){StHead &h=c.head[0];ArtPoint d;const ArtPoint p=car_point(0,c.len[0],&d);h.kind=1;h.x=p.x;h.y=p.y;h.ux=d.x;h.uy=d.y;h.len=22;}
+ // The rear ball runs paths 1, 5, 4 and glides over the small gaps between them.
+ float d=k>=1?car_rear_total:k*car_rear_total;bool placed=k<=0 || k>=1;
+ for(int g=0;g<3;++g){const int i=CAR_REAR[g];
+  if(placed && k<1 && c.head[1].kind){c.len[i]=0;continue;}
+  if(!placed && d<car_len[i]){c.len[i]=max(0.f,d);StHead &h=c.head[1];ArtPoint dir;const ArtPoint p=car_point(i,c.len[i],&dir);
+   h.kind=1;h.len=22;h.x=p.x;h.y=p.y;h.ux=dir.x;h.uy=dir.y;placed=true;continue;}
+  c.len[i]=k>0?car_len[i]:0;d-=car_len[i];
+  if(g<2 && !placed && d<car_gap[g]){const auto &a=ART_PATHS[i],&b=ART_PATHS[CAR_REAR[g+1]];const ArtPoint e=a.points[a.count-1],s=b.points[0];
+   StHead &h=c.head[1];h=st_unit(h,s.x-e.x,s.y-e.y);h.kind=1;h.len=22;const float f=d/max(1e-4f,car_gap[g]);h.x=e.x+(s.x-e.x)*f;h.y=e.y+(s.y-e.y)*f;placed=true;continue;}
+  if(g<2)d-=car_gap[g];
+ }
+ for(int j=0;j<2;++j){const int i=2+j;c.len[i]=kd>=1?car_len[i]:kd*car_len[i];
+  if(kd>0 && kd<1){StHead &h=c.head[2+j];const ArtPoint p=car_point(i,c.len[i]);h.kind=3;h.x=p.x;h.y=p.y;}}
+ return c;
+}
+static void head_draw(const StHead &h,float t){
+ if(h.kind==1){halo_comet(h.x,h.y,h.ux,h.uy,h.len,h.v);return;}
+ if(h.kind<2)return;
+ if(!clip_hits(h.x-15,h.y-15,h.x+15,h.y+15))return;
+ const bool big=h.kind==2;
+ art_dot(g_frame,h.x,h.y,big?2.6f:2.2f,LOGO_WHITE,255);
+ for(int n=0;n<(big?5:4);++n){
+  const float a=fmodf(t*.013f+n*(big?1.7f:1.6f)+h.spin,6.28f),r=big?3+fmodf(t*.05f+n*3,9.f):2.5f+fmodf(t*.05f+n*3,7.f);
+  art_dot(g_frame,h.x+cosf(a)*r,h.y+sinf(a)*r,big?.9f:.8f,LOGO_WHITE,alpha8(big?200/255.f*(1-r/12):190/255.f*(1-r/10)));}
+}
+static HaloBox head_box(const StHead &h){
+ HaloBox b;if(!h.kind)return b;
+ if(h.kind==1){b.add(h.x,h.y,6);b.add(h.x-h.ux*h.len,h.y-h.uy*h.len,2);}else b.add(h.x,h.y,h.kind==2?14:12);
+ return b;
+}
+static uint32_t head_sig(const StHead &h,float t){HaloSig s;s.add(h.kind);s.addf(h.x);s.addf(h.y);s.addf(h.ux);s.addf(h.uy);s.addf(h.len);s.addf(h.v);if(h.kind>1)s.addf(t);return s.h;}
+static float st_hit_v(float t){return t>=ST_HIT && t<ST_HIT+600?expf(-(t-ST_HIT)/180):0;}
+static ArtPoint st_spark(int i,float t,float &alpha){
+ const float a=(i*36+18)*HALO_DEG,s=(t-ST_HIT)*(.16f+.05f*(i%3));alpha=st_hit_v(t)*(1-(t-ST_HIT)/600);
+ return {ST_C+cosf(a)*s,ST_C+sinf(a)*s*.7f};
+}
+static float st_apex_v(float t){return t>=ST_HOP1-20 && t<ST_HOP1+380?smooth((t-ST_HOP1+20)/20)*expf(-max(0.f,t-ST_HOP1)/130):0;}
+
 static void render_startup_scene(uint32_t e){
  startup_prepare();
- if(e<startup_draw_ms)startup_draw_phase(e);
- else if(e<startup_hold_end)logo_draw(255);
- else if(e<startup_titan_at)startup_close(e);
- else startup_titan(e);
+ const float t=startup_anim(e);
+ // 1 the two balls and their lines, the collision star
+ const float la=st_line_alpha(t);
+ for(int k=0;k<2;++k){
+  if(la>0){const float x=st_ball_x(k,t),from=k?LCD_W+4.f:-4.f;if(k?x<from:x>from)art_line(g_frame,from,ST_C,x,ST_C,.55f,LOGO_WHITE,alpha8(la));}
+  if(t<ST_HIT)head_draw(laser_head(k,t),t);
+ }
+ const float hv=st_hit_v(t);
+ if(hv>0){halo_star(ST_C,ST_C,HIT_RAYS,4,.55f,hv,3.6f*hv+.4f);
+  for(int i=0;i<10;++i){float a;const ArtPoint p=st_spark(i,t,a);if(a>0)art_dot(g_frame,p.x,p.y,1.3f,LOGO_WHITE,alpha8(a));}}
+ // 2 the lasers: outline (until it dissolves into the fill / after it returns), head
+ const uint8_t oa=alpha8(st_outline_alpha(t));
+ for(int k=0;k<2;++k){
+  if(t>=ST_HIT){const auto r=laser_range(k,t);laser_outline(laser[k],r.lo,r.hi,oa);head_draw(laser_head(k,t),t);}
+ }
+ // 3 the white logo and "powered by CANertia"
+ logo_draw(alpha8(st_fill(t)));
+ canertia_draw(alpha8(st_text(t)));
+ // 4 the apex star, the car drawn by the balls and the laser, the wing
+ const float av=st_apex_v(t);if(av>0)halo_star(ART_PATHS[0].points[0].x,ART_PATHS[0].points[0].y,APEX_RAYS,2,.5f,av,3*av+.3f);
+ if(t>=ST_CAR0){const auto c=car_state(t);
+  for(int i=0;i<6;++i)car_path(i,c.len[i]);
+  halo_wing(1,0,0,startup_wing_angle(t),startup_wing_alpha(t),0);
+  for(const auto &h:c.head)head_draw(h,t);}
 }
 
 // ---- damage: only what changed since the previous startup frame ----
+// Every item is a pure function of time: growing lines are damaged between the previous and the current length,
+// moving items through their slots (old and new box). A stall that jumps over phases is covered the same way.
 static uint32_t startup_previous=UINT32_MAX;
-static DamageSlot startup_slots[6];
+static DamageSlot startup_slots[24];
+static void dirty_box(const HaloBox &b){
+ if(b.empty())return;
+ dirty((int16_t)floorf(b.x0),(int16_t)floorf(b.y0),(int16_t)(ceilf(b.x1)-floorf(b.x0))+1,(int16_t)(ceilf(b.y1)-floorf(b.y0))+1);
+}
+static void laser_dirty(const LaserTrack &l,float a,float b){
+ if(b<=a)return;
+ const HaloTrack &t=l.t;HaloBox box;const ArtPoint pa=halo_track_at(t,a),pb=halo_track_at(t,b);
+ box.add(pa.x,pa.y,2.5f);box.add(pb.x,pb.y,2.5f);
+ for(uint16_t i=0;i<t.n;++i)if(t.cum[i]>a && t.cum[i]<b)box.add(t.p[i].x,t.p[i].y,2.5f);
+ dirty_box(box);
+}
+static void car_dirty(int index,float a,float b){
+ if(b<=a)return;
+ const auto &p=ART_PATHS[index];HaloBox box;const ArtPoint pa=car_point(index,a),pb=car_point(index,b);
+ box.add(pa.x,pa.y,4);box.add(pb.x,pb.y,4);
+ for(int i=0;i<p.count;++i)if(car_cum[index][i]>a && car_cum[index][i]<b)box.add(p.points[i].x,p.points[i].y,4);
+ dirty_box(box);
+}
 static void startup_mark_damage(uint32_t e){
  startup_prepare();
- const uint8_t stage=startup_stage(e);
+ uint32_t before=startup_previous;
  if(startup_previous==UINT32_MAX || e<startup_previous){
-  // First frame: the panel is black, the tracked items mark themselves. A restarted startup (tests) clears all.
+  // First frame: the panel is black (= the scene at 0 ms). A restarted startup (tests) clears all.
   if(startup_previous!=UINT32_MAX)dirty(0,0,LCD_W,LCD_H);
-  for(auto &s:startup_slots)s=DamageSlot{};startup_previous=e;
- }else if(stage!=startup_stage(startup_previous)){
-  // Phase change: only what the old phase still showed (its tracked items, the rising dot); the phases join
-  // on identical pictures, so there is no full-area repaint (that was a 60 ms frame in 6.0.6).
-  // A long stall can jump over a whole phase, so the old phase's picture is cleared by what it can show.
-  const uint8_t old=startup_stage(startup_previous);
-  for(auto &s:startup_slots){if(s.on)dirty(s.x,s.y,s.w,s.h);s=DamageSlot{};}
-  if(old==1)dirty(SIGNATURE_X,SIGNATURE_Y,SIGNATURE_W,SIGNATURE_H);
-  if(old==2){const float u=.54f+.16f*(startup_previous-startup_hold_end)/(float)STARTUP_CLOSE_MS;
-   const int half=(int)ceilf(SIGNATURE_W*.5f*(1-smooth((u-.54f)/.11f)));
-   if(half>0)dirty(233-half,SIGNATURE_Y,2*half,SIGNATURE_H);dirty(229,195,8,42);}
+  for(auto &s:startup_slots)s=DamageSlot{};before=0;
  }
- if(stage==0){
-  const auto f=startup_frame(e),p=startup_frame(startup_previous);
-  HaloBox inf;inf.add(INF_CX-INF_RX,INF_CY-INF_RY,3);inf.add(INF_CX+INF_RX,INF_CY+INF_RY,3);
-  // The infinity: while it only grows, just the new piece of each half; any alpha change repaints all of it.
-  const bool inf_on=f.infA>0 && f.k>0;
-  if(inf_on && startup_slots[0].on && f.infA==p.infA){
-   const HaloTrack *const halves[2]={&half_a,&half_b};
-   if(f.k!=p.k)for(const HaloTrack *h:halves){
-    const float la=p.k*h->total,lb=f.k*h->total;HaloBox piece;
-    auto pa=halo_track_at(*h,la),pb=halo_track_at(*h,lb);piece.add(pa.x,pa.y,2);piece.add(pb.x,pb.y,2);
-    for(uint16_t i=0;i<h->n;++i)if(h->cum[i]>la && h->cum[i]<lb)piece.add(h->p[i].x,h->p[i].y,2);
-    dirty((int16_t)floorf(piece.x0),(int16_t)floorf(piece.y0),(int16_t)(ceilf(piece.x1)-floorf(piece.x0))+1,(int16_t)(ceilf(piece.y1)-floorf(piece.y0))+1);
-   }
-  }else{HaloSig si;si.addf(f.k);si.addf(f.infA);damage_item(startup_slots[0],inf_on,inf,si.h);}
-  HaloSig sa;sa.addf(f.dA);sa.addf(ball_a_alpha(f));sa.addf(f.tm/900);
-  damage_item(startup_slots[1],f.aOut<1 && ball_a_alpha(f)>0,halo_ribbon(track_a,clamp_float(f.dA/track_a.total,0,1),.11f,ball_a_alpha(f),5,-f.tm/900,false),sa.h);
-  HaloBox fl;fl.add(INF_CX+INF_RX,INF_CY,13);HaloSig sf;sf.addf(f.aOut);damage_item(startup_slots[2],f.aOut>0 && f.aOut<1,fl,sf.h);
-  HaloSig sb;sb.addf(f.dB);sb.addf(ball_b_alpha(f));sb.addf(f.tm/900);
-  damage_item(startup_slots[3],ball_b_alpha(f)>0,halo_ribbon(track_b,clamp_float(f.dB/track_b.total,0,1),.11f,ball_b_alpha(f),5,f.tm/900,false),sb.h);
-  // New outline between the previous and the current laser position.
-  if(f.q!=p.q){
-   HaloBox seg;const float qa=min(p.q,f.q),qb=max(p.q,f.q);
-   for(int s=0;s<=24;++s){auto h=tour_head(qa+(qb-qa)*s/24);auto pt=tour_point(h.i,h.p);seg.add(pt.x,pt.y,2);}
-   const auto ha=tour_head(qa),hb=tour_head(qb);
-   for(uint8_t i=ha.i;i<=hb.i;++i)for(uint16_t k=0;k<tour[i].n;++k){float d=tour[i].cum[k]/tour[i].total;
-    if((i>ha.i || d>=ha.p) && (i<hb.i || d<=hb.p))seg.add(tour[i].p[k].x,tour[i].p[k].y,2);}
-   dirty((int16_t)floorf(seg.x0),(int16_t)floorf(seg.y0),(int16_t)(ceilf(seg.x1)-floorf(seg.x0))+1,(int16_t)(ceilf(seg.y1)-floorf(seg.y0))+1);
-  }
-  // Head and sparks.
-  HaloBox hs;HaloSig sh;
-  if(f.q>0 && f.q<1){auto h=tour_point(f.head.i,f.head.p);hs.add(h.x,h.y,8);sh.addf(f.q);sh.add(f.frame);
-   for(int k=0;k<10;++k){float a;auto sp=spark_pos(f,k,a);if(a>0)hs.add(sp.x,sp.y,2);}}
-  damage_item(startup_slots[4],f.q>0 && f.q<1,hs,sh.h);
-  // Brightening logo and the fading outline share the logo box.
-  HaloBox lb;lb.add(SIGNATURE_X,SIGNATURE_Y,3);lb.add(SIGNATURE_X+SIGNATURE_W,SIGNATURE_Y+SIGNATURE_H,3);
-  HaloSig sl;sl.addf(f.bright);sl.addf(f.outline);damage_item(startup_slots[5],f.bright>0 || f.outline<1,lb,sl.h);
- }else if(stage==2){
-  auto half=[](uint32_t ms){float u=.54f+.16f*(ms-startup_hold_end)/(float)STARTUP_CLOSE_MS;return (int)ceilf(SIGNATURE_W*.5f*(1-smooth((u-.54f)/.11f)));};
-  int a=half(startup_previous),b=half(e),outer=max(a,b),inner=min(a,b);
-  if(outer!=inner){dirty(233-outer,SIGNATURE_Y,outer-inner,SIGNATURE_H);dirty(233+inner,SIGNATURE_Y,outer-inner,SIGNATURE_H);}
-  dirty(229,195,8,42);
- }else if(stage==3){
-  const float old_time=(startup_previous-startup_titan_at)*1280.f/STARTUP_TITAN_MS,time=(e-startup_titan_at)*1280.f/STARTUP_TITAN_MS;
-  for(int path=0;path<6;++path){
-   float delay=path<2?0:path==2?130:260;const auto &pp=ART_PATHS[path];
-   float a=smooth((old_time-delay)/900.f)*(pp.count-1),b=smooth((time-delay)/900.f)*(pp.count-1);
-   if(a==b)continue;
-   HaloBox box;auto point=[&](float at){int i=min((int)at,(int)pp.count-2);float fr=at-i;return ArtPoint{pp.points[i].x+(pp.points[i+1].x-pp.points[i].x)*fr,pp.points[i].y+(pp.points[i+1].y-pp.points[i].y)*fr};};
-   auto pa=point(a),pb=point(b);box.add(pa.x,pa.y,4);box.add(pb.x,pb.y,4);
-   for(int i=(int)ceilf(a);i<=(int)floorf(b);++i)box.add(pp.points[i].x,pp.points[i].y,4);
-   dirty((int16_t)floorf(box.x0),(int16_t)floorf(box.y0),(int16_t)(ceilf(box.x1)-floorf(box.x0))+1,(int16_t)(ceilf(box.y1)-floorf(box.y0))+1);
-  }
-  if(time>770)dirty(387,203,32,36);
- }
+ const float t=startup_anim(e),tp=startup_anim(before);
+ // Lines of the balls (the whole line: a few rows), the heads of both lasers.
+ const float la=st_line_alpha(t);
+ for(int k=0;k<2;++k){HaloBox b;HaloSig s;const float x=st_ball_x(k,t),from=k?LCD_W+4.f:-4.f;const bool on=la>0 && (k?x<from:x>from);
+  if(on){b.add(from,ST_C,2);b.add(x,ST_C,2);s.addf(x);s.addf(la);}
+  damage_item(startup_slots[k],on,b,s.h);
+  const StHead h=laser_head(k,t);damage_item(startup_slots[2+k],h.kind!=0,head_box(h),head_sig(h,t));}
+ // Collision star and its sparks.
+ {const float v=st_hit_v(t);HaloBox b;HaloSig s;s.addf(v);
+  if(v>0){b.add(ST_C-80*v,ST_C-30*v,2);b.add(ST_C+80*v,ST_C+30*v,2);b.add(ST_C,ST_C,3.6f*v+2.4f);}
+  damage_item(startup_slots[4],v>0,b,s.h);
+  for(int i=0;i<10;++i){float a;const ArtPoint p=st_spark(i,t,a);const bool on=v>0 && alpha8(a)>0;HaloBox sb;HaloSig ss;
+   if(on){sb.add(p.x,p.y,3);ss.addf(p.x);ss.addf(p.y);ss.addf(a);}
+   damage_item(startup_slots[5+i],on,sb,ss.h);}}
+ // Logo area: a change of the fill or of the outline opacity repaints the logo; else only the outline that grew or
+ // was taken away (between the previous and the current ends of each laser's visible range).
+ const float fill=st_fill(t),fill_p=st_fill(tp);const uint8_t oa=alpha8(st_outline_alpha(t)),oa_p=alpha8(st_outline_alpha(tp));
+ if(alpha8(fill)!=alpha8(fill_p) || oa!=oa_p){HaloBox lb;lb.add(SIGNATURE_X,SIGNATURE_Y,3);lb.add(SIGNATURE_X+SIGNATURE_W,SIGNATURE_Y+SIGNATURE_H,3);dirty_box(lb);}
+ else if(oa)for(int k=0;k<2;++k){const auto r=laser_range(k,t),rp=laser_range(k,tp);
+  laser_dirty(laser[k],min(r.lo,rp.lo),max(r.lo,rp.lo));laser_dirty(laser[k],min(r.hi,rp.hi),max(r.hi,rp.hi));}
+ {const float a=st_text(t);HaloBox b;HaloSig s;s.add(alpha8(a));
+  if(a>0){b.add(CANERTIA_X,CANERTIA_Y);b.add(CANERTIA_X+CANERTIA_W,CANERTIA_Y+CANERTIA_H);}
+  damage_item(startup_slots[15],alpha8(a)>0,b,s.h);}
+ // Apex star.
+ {const float v=st_apex_v(t);const auto &a=ART_PATHS[0].points[0];HaloBox b;HaloSig s;s.addf(v);
+  if(v>0){b.add(a.x-44*v,a.y-18*v,2);b.add(a.x+44*v,a.y+18*v,2);b.add(a.x,a.y,3*v+2.3f);}
+  damage_item(startup_slots[16],v>0,b,s.h);}
+ // The car: each path between its previous and current length; the heads; the wing.
+ const CarState c=car_state(t),cp=car_state(tp);
+ for(int i=0;i<6;++i)car_dirty(i,min(c.len[i],cp.len[i]),max(c.len[i],cp.len[i]));
+ for(int j=0;j<4;++j)damage_item(startup_slots[17+j],c.head[j].kind!=0,head_box(c.head[j]),head_sig(c.head[j],t));
+ {const float a=t>=ST_CAR0?startup_wing_alpha(t):0;HaloSig s;s.addf(a);s.addf(startup_wing_angle(t));HaloBox b;b.add(387,203);b.add(419,239);
+  damage_item(startup_slots[21],a>0,b,s.h);}
  startup_previous=e;
 }

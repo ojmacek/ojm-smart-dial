@@ -78,7 +78,7 @@ static uint8_t startup_report_next=0;  // 4 = all startup lines sent
 static void report_startup_perf(){
  static char line[192];static size_t length=0,sent=0;uint8_t &next=startup_report_next;
  if(startup_active || next>=4 || !Serial)return;
- static const char *const names[]={"infinity+laser","close","Titan"};
+ static const char *const names[]={"lines+laser","erase","car"};
  if(!length){
   if(next<3){const auto &p=signature_perf[next];if(!p.frames){++next;return;}
    length=snprintf(line,sizeof(line),"startup %s: fps=%.1f draw=%.2fms TE=%.2fms QSPI=%.2fms max=%.2fms over33=%lu\n",
@@ -203,7 +203,7 @@ void setup(){
   coverage_select_backend(); // Choose the cheaper AA path on this exact MCU.
   startup_prepare();         // Startup geometry once, before the first frame (no first-frame stall).
   can_publish_state(requested,0);can_begin();startup_started=millis();
-  Serial.println("OJM SYSTEMS DDE V6.0.7 / DYNAMICS / CAN v2 / Halo 2 / Performance Torus");
+  Serial.println("OJM SYSTEMS DDE V6.0.8 / DYNAMICS / CAN v2 / Halo 2 / Performance Torus");
 #if FAST_QSPI
   Serial.printf("qspi: %s transfer, TE edges per 50 ms: on %lu, TEOFF %lu, TEON %lu | segmented: TEOFF %lu, TEON quad %lu, off+on %lu\n",qspi_mode,
    (unsigned long)qspi_te_check[0],(unsigned long)qspi_te_check[1],(unsigned long)qspi_te_check[2],(unsigned long)qspi_te_check[3],(unsigned long)qspi_te_check[4],(unsigned long)qspi_te_check[5]);

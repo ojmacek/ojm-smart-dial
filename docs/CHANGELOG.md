@@ -1,3 +1,9 @@
+# V6.0.8 — startup „Lines“
+
+- Nový uživatelem schválený startup: srážka dvou čar, dva lasery (OJM / SYSTEMS), bílé logo s „powered by CANertia“,
+  odebrání obrysů, setkání na střeše a nakreslení auta tahem UI; 6,98 s. Firmware (HaloStartup.h, HaloAssets.h nově
+  po laserech, CanertiaAssets.h) i CANertia Studio (startup.py, studio_paint.py). UI, CAN, vstup, piny beze změny.
+
 # V6.0.7 — CANertia Studio
 
 - Nová PC aplikace v Qt (PySide6) ve stylu webu OJM Systems: Clash Display + Sora, grafit, kobalt střídmě.

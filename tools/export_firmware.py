@@ -14,7 +14,7 @@ def run():
     hashes[ino.name]=hashlib.sha256(ino.read_bytes()).hexdigest()
     src=ROOT/'.build/firmware/OJM_DDE_Dynamics.ino.merged.bin'
     assert src.stat().st_size==8388608
-    dst=ROOT/'firmware/OJM_DDE_V6_0_7_merged.bin';shutil.copy2(src,dst)
+    dst=ROOT/'firmware/OJM_DDE_V6_0_8_merged.bin';shutil.copy2(src,dst)
     report={'status':'PASS','compiled_headers_match_final_sources':True,
             'comparison':'Arduino #line directive and CRLF normalization only',
             'source_sha256':hashes,'merged_sha256':hashlib.sha256(dst.read_bytes()).hexdigest()}

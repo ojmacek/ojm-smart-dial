@@ -1,10 +1,10 @@
-"""V6.0.7 integrity audit: every earlier revision unchanged; versus V6.0.6.9 the firmware only by its version, the PC app
-replaced by CANertia Studio (Qt)."""
+"""V6.0.8 integrity audit: every earlier revision unchanged; versus V6.0.7 only the startup changed (the approved
+"Lines" in the firmware and its mirror in CANertia Studio) plus the version."""
 from pathlib import Path
 import hashlib,json
 
 ROOT=Path(__file__).resolve().parents[1]
-PREVIOUS=ROOT.parent/'DDE_V6_0_6_9_DYNAMICS'
+PREVIOUS=ROOT.parent/'DDE_V6_0_7_DYNAMICS'
 # Firmware: DMA panel transfer (FastQspi.h/QspiStream.h), scanline wing fill, chunk-culled polylines, row-indexed
 # outline, run-walked glyphs, memset restore, line-following car damage, per-item segments/bar/wheels/ring damage.
 # V6.0.6.3: row runs for long lines, cross-product arcs without sqrt in the core, exact arc boxes, optimised ring
@@ -23,11 +23,13 @@ PREVIOUS=ROOT.parent/'DDE_V6_0_6_9_DYNAMICS'
 # V6.0.6.9: locked options drawn as grey segments; an end bounce on a lock shows the option and why (0.8 s).
 # V6.0.7: firmware unchanged except the version; the Tk mirror is replaced by CANertia Studio (PySide6): Qt startup
 # port, Torus rules mirror, Torus demo bus, scenario, car (0x100) and Drive Torus (0x202) simulation.
-FW_CHANGED={'OJM_DDE_Dynamics.ino'}
-FW_NEW=set()
-PC_CHANGED={'main.py','can_link.py','protocol.py','requirements.txt','INSTALL.bat'}
-PC_NEW={'startup.py','studio_paint.py','studio_theme.py','studio_widgets.py','torus_rules.py','scenario.py'}
-PC_REMOVED={'halo.py','controls.py','theme.py','ui_order.py','OJM_DDE_Virtual_ECU.spec','BUILD_EXE.bat','OJM_Logo.png'}
+# V6.0.8: new user-approved startup "Lines" (HaloStartup.h, laser routes in HaloAssets.h, "powered by CANertia" in
+# CanertiaAssets.h); the renderer only lends the new startup tables to the pool; Serial names of the startup phases.
+FW_CHANGED={'OJM_DDE_Dynamics.ino','src/HaloStartup.h','src/HaloAssets.h','src/DdeRenderer.h'}
+FW_NEW={'src/CanertiaAssets.h'}
+PC_CHANGED={'main.py','startup.py','studio_paint.py','studio_widgets.py'}
+PC_NEW=set()
+PC_REMOVED=set()
 
 def files(base,folder):
     skip=('__pycache__','build','dist','.venv')
@@ -48,9 +50,9 @@ def run():
             digest,name=line.split('  ',1)
             assert hashlib.sha256((previous/name).read_bytes()).hexdigest()==digest,(version,name);count+=1
         preserved[version]=count
-    assert 'V6_0_6_9' in preserved,'V6.0.6.9 manifest missing'
+    assert 'V6_0_7' in preserved,'V6.0.7 manifest missing'
     fw=compare('OJM_DDE_Dynamics',FW_CHANGED,FW_NEW);pc=compare('Vehicle_ECU_Simulator',PC_CHANGED,PC_NEW,PC_REMOVED)
-    for keep in ('src/BaselineGraphics.h','src/FastCoverage.h','src/FastQspi.h','src/HaloStartup.h','src/DdeRenderer.h','src/HaloDraw.h','src/CanTransport.h','src/BaselineInput.h','src/HaloUi.h','src/TorusContext.h','src/DdeNavigation.h','src/DynamicsModel.h','src/DdeProtocol.h'):
+    for keep in ('src/BaselineGraphics.h','src/FastCoverage.h','src/FastQspi.h','src/SignatureAssets.h','src/TitanStrokes.h','src/HaloDraw.h','src/CanTransport.h','src/BaselineInput.h','src/HaloUi.h','src/TorusContext.h','src/DdeNavigation.h','src/DynamicsModel.h','src/DdeProtocol.h'):
         assert keep in fw,keep
     # The encoder hysteresis and the button debounce/long press are unchanged (only a read-only hold view was added).
     read=lambda base,name:(base/'OJM_DDE_Dynamics/src'/name).read_text(encoding='utf-8').replace(chr(13),'')
@@ -71,18 +73,23 @@ def run():
     setup=lambda t:t.split('void setup(){')[1].split('void loop(){')[0]
     # Setup may differ only by the version and the transfer start (FAST_QSPI, the queued device and its report).
     keep=lambda t:nl.join(l for l in t.replace(chr(13),'').split(nl) if 'FAST_QSPI' not in l and 'fast_qspi_begin' not in l and 'render_pool_begin' not in l and 'qspi' not in l and 'fillRect' not in l and l.strip()!='#endif')
-    assert keep(setup(after)).replace('V6.0.7 /','V6.0.6.9 /')==keep(setup(before)),'setup: version only'
+    assert keep(setup(after)).replace('V6.0.8 /','V6.0.7 /')==keep(setup(before)),'setup: version only'
     loop=after.split('void loop(){')[1]
     assert loop.index('consume_encoder_delta')<loop.index('model_service')<loop.index('navigation_input')<loop.index('render_tick'),'loop order kept'
+    # The renderer changed only where it names the startup: the tables it lends to the pool, the shadow check, comments.
+    rb,ra=[(base/'OJM_DDE_Dynamics/src/DdeRenderer.h').read_text(encoding='utf-8').replace(chr(13),'').split(nl) for base in (PREVIOUS,ROOT)]
+    for l in set(rb)^set(ra):assert 'pool_add_region' in l or 'startup_draw_ms' in l or 'STARTUP_HOLD_AT' in l or l.lstrip().startswith('//'),('renderer change',l)
+    # Only the startup report names in the sketch body changed.
+    for l in set(before.split(nl))^set(after.split(nl)):assert 'names[]' in l or 'V6.0.' in l,('sketch change',l)
     renderer=(ROOT/'OJM_DDE_Dynamics/src/DdeRenderer.h').read_text(encoding='utf-8')
     assert 'x&=~1;y&=~1;right=(right+1)&~1;bottom=(bottom+1)&~1;' in renderer,'CO5300 even windows before restore/draw/pack'
     for name in ('CAN_PROTOCOL.md','assets/source/logo_contours.json','assets/preview/halo_logo.png','assets/fonts/Michroma-Regular.ttf'):
         assert (ROOT/name).read_bytes()==(PREVIOUS/name).read_bytes(),name
     assert json.loads((ROOT/'validation/font_check.json').read_text())['actual_font']['family']=='Michroma'
-    report={'status':'PASS','baseline':'V6.0.6.9','new_firmware_modules':sorted(FW_NEW),'preserved_revisions':preserved,'v561_present':False,
+    report={'status':'PASS','baseline':'V6.0.7','new_firmware_modules':sorted(FW_NEW),'preserved_revisions':preserved,'v561_present':False,
         'unchanged_firmware_modules':fw,'unchanged_pc_modules':pc,'can_protocol':'unchanged since V6.0.6.7',
         'can_worker':'unchanged lines; receives two more IDs','unchanged_encoder_fix':True,'unchanged_hardware_te_qspi':True,'unchanged_co5300_alignment':True,
-        'startup_look':'unchanged (frame-exact host checks)','ui':'Performance Torus functions (host: every frame equals a clean render)',
+        'startup_look':'new user-approved startup "Lines" (host: every frame equals a clean render, fast == reference AA, last frame == first UI frame)','ui':'unchanged',
         'intentional_firmware_changes':sorted(FW_CHANGED),'intentional_pc_changes':sorted(PC_CHANGED),'new_pc_modules':sorted(PC_NEW),'removed_pc_files':sorted(PC_REMOVED),'font':'Michroma'}
     (ROOT/'validation/integrity_audit.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report,indent=2))

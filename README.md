@@ -37,20 +37,35 @@ through the gears come from the encoder. The knob also presses down by 0.5 mm to
 ## The startup
 
 <p align="center">
-  <img src="docs/media/torus_startup.gif" alt="The Torus startup: two balls draw an infinity, a laser traces the OJM Systems logo, the logo lights up, closes into a dot and the car is drawn." width="360">
+  <img src="docs/media/torus_startup.gif" alt="The Torus startup: two lines collide in the centre, two lasers trace the OJM Systems logo, the logo fills with powered by CANertia under it, the lasers erase it and draw the car." width="360">
 </p>
 <p align="center">
-  <img src="docs/media/torus_startup_strip.png" alt="Startup in five moments: infinity, laser, logo, close, car." width="100%">
+  <img src="docs/media/torus_startup_strip.png" alt="Startup in five moments: collision, lasers, logo, erase, car." width="100%">
 </p>
 
-1. Two balls draw an infinity sign.
-2. A laser traces my logo with sparks.
-3. The logo lights up.
-4. It closes into a dot.
-5. The car is drawn.
+1. Two balls run in from the left and the right and collide in the centre.
+2. Two lasers leave the collision: one traces OJM, the other SYSTEMS.
+3. The logo fills white and a small "powered by CANertia" appears under it.
+4. The lasers run the outlines again, take them away and meet on the roof of the car.
+5. They draw the car, and the wing rises to the selected Aero mode.
 
-It takes 6.5 s, and its last frame is exactly the first frame of the UI, so there is no jump. Every Torus image in this
-README is a real frame from the firmware renderer; I didn't mock anything up.
+It takes 7 s, and its last frame is exactly the first frame of the UI, so there is no jump. Every single-Torus image
+in this README is a real frame from the firmware renderer; I didn't mock anything up.
+
+## Three Torus dials in one box
+
+<p align="center">
+  <img src="docs/media/torus_box_startup.webp" alt="Design preview of the startup across three Torus dials: the lines come in through the side dials and collide on the middle one." width="100%">
+</p>
+<p align="center">
+  <img src="docs/media/torus_box.png" alt="Design preview of the box: Energy (Regen), Drive (Drive Mode) and Performance (Active Aero) side by side." width="100%">
+</p>
+
+The final console has three Torus dials side by side: **Energy** on the left, **Drive** in the middle and
+**Performance** on the right. I designed the startup for the whole box, so the lines come in through the side dials
+and collide on the middle one. These two images are design previews: so far only the Performance Torus exists, and
+it plays the middle part on its own. Roles, the real spacing of the displays and syncing the three dials over CAN are
+planned in [docs/BOCNI_DISPLEJE_CZ.md](docs/BOCNI_DISPLEJE_CZ.md) (Czech).
 
 ## The Performance Torus
 
@@ -222,12 +237,12 @@ The host tests need `pip install -r tools/requirements.txt`.
 
 | | |
 |---|---|
-| **Performance Torus** | Works on the real board. This is CANertia V0.1. |
+| **Performance Torus** | Works on the real board (CANertia V0.1). The new startup passes the frame-by-frame renderer tests; I haven't flashed it yet. |
 | **CANertia Studio** | V0.1, tested with the board over a CANable. |
 | **Energy and Drive Torus** | *Planned.* Same firmware core, different role at build time. |
 | **Studio** | *Next:* proper throttle and brake physics. |
 
-Next I want to build the housing for three Torus dials and wire them together.
+Next I want to build the housing for three Torus dials, wire them together and let the startup run across all three.
 
 My very first prototype was a climate-control dial; it lives in [`legacy/`](legacy/README.md). Here's a
 [video of it](https://www.youtube.com/watch?v=JF2uquMCpn4&t=3s). Wiring and pins are in

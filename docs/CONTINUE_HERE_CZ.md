@@ -1,3 +1,12 @@
+# Pokračování — V6.0.8 (startup „Lines“)
+
+Uživatel po náhledech (Ignition, Collision, Signature, Ciferník, Reveal, Light Bar zamítnuty) schválil „Lines“
+(„top“) a napsal „implementuj ten startup do firmwaru“. Hotovo ve firmwaru i ve Studiu, host testy PASS.
+Na desce NENAHRÁNO (čeká na pokyn). Po nahrání: Serial řádky `startup lines+laser / erase / car` (fps, draw, max)
+a vzhled. Otevřené: první ~0,75 s je tma (čáry jedou přes boční displeje krabičky) — pokud bude na samotném Torusu
+vadit, dá se start kuliček posunout k okrajům tohoto displeje; synchronizace tří displejů (role + startovní CAN
+rámec) zatím není — postup v BOCNI_DISPLEJE_CZ.md. Další kroky jinak beze změny (zpětná vazba k Performance/Studiu, CANable, role, Energy, Drive).
+
 # Pokračování — V6.0.7 (CANertia Studio)
 
 Uživatel: „přepracuj úplně Studio, ať je stejně smooth a clean jako UI na displeji“; potom styl podle chystaného webu

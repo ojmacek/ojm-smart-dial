@@ -259,10 +259,16 @@ int main(int argc,char **argv){
   render_pool=host_pool;render_pool_px=sizeof(host_pool)/sizeof(host_pool[0]);render_slow=host_slow[0];halo_target_frame(g_frame);
   host_us=1000000;nav_last_input=millis();
   startup_prepare();
-  require(startup_total_ms>=6400 && startup_total_ms<=6600,"startup is 6.5 s");
-  require(close_at>=980 && close_at<=1080,"the infinity closes at about 1.03 s");
-  require(dist_at[650]>start_e+start_h1*.45f && dist_at[650]<start_e+start_h1*.55f,"both balls cross the centre at 0.65 s");
-  printf("PASS timing: infinity closed %u ms, laser end %u ms, fill %u..%u ms, total %u ms.\n",close_at,trace_end,startup_fill_start,startup_draw_ms,startup_total_ms);
+  // V6.0.8 "Lines": the approved preview timeline at 1.25x with the logo hold stretched to 1.3 s.
+  require(startup_total_ms==6980,"startup is 6.98 s");
+  require(fabsf(startup_anim(1000)-ST_HIT)<.01f,"the balls collide in the centre at 1.0 s");
+  require(startup_anim(STARTUP_HOLD_AT)==ST_TXT1 && fabsf(startup_anim(STARTUP_HOLD_END)-ST_UNFILL0)<.01f,"logo and text hold 1.3 s");
+  require(startup_anim(startup_total_ms)==ST_END && startup_anim(startup_total_ms+500)==ST_END,"the car is complete at the end");
+  require(laser[0].t.total>200 && laser[1].t.total>200 && laser[0].t.n+laser[1].t.n==LASER_POINTS,"two laser routes (OJM, SYSTEMS)");
+  {const auto c=car_state(ST_END);for(int i=0;i<6;++i)require(c.len[i]==car_len[i],"every car path complete");for(const auto &h:c.head)require(!h.kind,"no head left on the car");}
+  {const auto c=car_state((ST_CAR0+ST_CAR1)/2);require(c.head[0].kind==1 && c.head[1].kind==1,"two balls draw the car");}
+  printf("PASS timing: collision %u ms, hold %u..%u ms, car from %u ms, total %u ms; lasers %.0f / %.0f px.\n",
+   (unsigned)(ST_HIT/ST_SPEED),STARTUP_HOLD_AT,STARTUP_HOLD_END,STARTUP_CAR_AT,startup_total_ms,laser[0].t.total,laser[1].t.total);
 
   // ---- startup: every frame equals a clean render of its own time ----
   memset(base,0,FRAME_BYTES);memset(frame,0,FRAME_BYTES);memset(panel,0,FRAME_BYTES);
@@ -280,10 +286,10 @@ int main(int argc,char **argv){
   recording=nullptr;
   require(hold_transfers<=1,"the held logo is sent once");
   require(signature_perf[0].frames>=150,"drawing phase renders every refresh");
-  // Seamless handover: the first UI frame shows exactly the Titan of the last startup frame.
+  // Seamless handover: the first UI frame shows exactly the car of the last startup frame.
   {const uint32_t before=render_stats.frames;while(render_stats.frames==before)step();}
-  for(int y=150;y<320;++y)for(int x=40;x<426;++x)require(panel[y*466+x]==last_startup[y*466+x],"Titan hands over to the UI without a pop");
-  printf("PASS startup: %u frames, all equal to clean renders; max %u px/frame; hold sent %u time(s); Titan -> UI identical.\n",startup_frames,max_startup_transfer,hold_transfers);
+  for(int y=150;y<320;++y)for(int x=40;x<426;++x)require(panel[y*466+x]==last_startup[y*466+x],"the startup car hands over to the UI without a pop");
+  printf("PASS startup: %u frames, all equal to clean renders; max %u px/frame; hold sent %u time(s); car -> UI identical.\n",startup_frames,max_startup_transfer,hold_transfers);
 
   // ---- UI entry and idle: nothing is sent while nothing moves ----
 #ifdef PRINT_INTRO

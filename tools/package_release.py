@@ -5,7 +5,7 @@ import json
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
-PREFIX='OJM_DDE_V6_0_7_DYNAMICS'
+PREFIX='OJM_DDE_V6_0_8_DYNAMICS'
 EXCLUDED={'.venv','.build','__pycache__','build','.git'}
 # Clash Display (ITF Free Font License) may be used by Studio but not redistributed as a file: kept out of the archive.
 NOT_REDISTRIBUTABLE=('ClashDisplay-',)
@@ -15,7 +15,7 @@ ROOT_FILES.update({'SHA256SUMS_V6_0_5.txt','SHA256SUMS_V6_0_5_7.txt'})
 ROOT_FILES.update({'SHA256SUMS_V6_0_5_1.txt','SHA256SUMS_V6_0_5_2.txt','GITHUB_STATUS_CZ.md'})
 ROOT_FILES.update({'FIX_INPUT_CZ.md','SHA256SUMS_V6_0_5_6.txt','THEME_CZ.md'})
 ROOT_FILES.update({'SHA256SUMS_V6_0_5_4.txt','SHA256SUMS_V6_0_5_5.txt'})
-ROOT_FILES.update({'SHA256SUMS_V6_0_5_8.txt','SHA256SUMS_V6_0_6.txt','SHA256SUMS_V6_0_6_1.txt','SHA256SUMS_V6_0_6_2.txt','SHA256SUMS_V6_0_6_3.txt','SHA256SUMS_V6_0_6_4.txt','SHA256SUMS_V6_0_6_5.txt','SHA256SUMS_V6_0_6_6.txt','SHA256SUMS_V6_0_6_7.txt','SHA256SUMS_V6_0_6_8.txt','SHA256SUMS_V6_0_6_9.txt'})
+ROOT_FILES.update({'SHA256SUMS_V6_0_5_8.txt','SHA256SUMS_V6_0_6.txt','SHA256SUMS_V6_0_6_1.txt','SHA256SUMS_V6_0_6_2.txt','SHA256SUMS_V6_0_6_3.txt','SHA256SUMS_V6_0_6_4.txt','SHA256SUMS_V6_0_6_5.txt','SHA256SUMS_V6_0_6_6.txt','SHA256SUMS_V6_0_6_7.txt','SHA256SUMS_V6_0_6_8.txt','SHA256SUMS_V6_0_6_9.txt','SHA256SUMS_V6_0_7.txt','BOCNI_DISPLEJE_CZ.md'})
 
 def files():
     result=[]
@@ -30,26 +30,26 @@ def files():
 def package(output=None):
     output=Path(output) if output else ROOT.parent/'releases'/f'{PREFIX}.zip'
     # Refuse accidental overwrite of the explicitly preserved baseline releases.
-    if output.name!=f'{PREFIX}.zip':raise ValueError('Use the dedicated V6.0.7 release filename')
+    if output.name!=f'{PREFIX}.zip':raise ValueError('Use the dedicated V6.0.8 release filename')
     output.parent.mkdir(parents=True,exist_ok=True)
     report_file=ROOT/'validation/package_check.json'
     report_file.write_text('{}\n')
     inventory=ROOT/'FILES_CHANGED.md'
     inventory.write_text('')
     paths=files()
-    listing=['# Soubory nové revize V6.0.7 (CANertia Studio: nová PC aplikace v Qt ve stylu webu OJM Systems)','',
-        'Všechny níže uvedené soubory jsou v samostatné složce DDE_V6_0_7_DYNAMICS.',
+    listing=['# Soubory nové revize V6.0.8 (nový schválený startup „Lines“ ve firmwaru i ve Studiu)','',
+        'Všechny níže uvedené soubory jsou v samostatné složce DDE_V6_0_8_DYNAMICS.',
         'V6.0.1 zůstala beze změny: validation/integrity_audit.json. V5.6.1 nebyla v tomto workspace přítomna.',
-        'Nový archiv je releases/OJM_DDE_V6_0_7_DYNAMICS.zip. Předchozí validace zůstává v původních složkách revizí.',
+        'Nový archiv je releases/OJM_DDE_V6_0_8_DYNAMICS.zip. Předchozí validace zůstává v původních složkách revizí.',
         'Lokální .venv, build a cache nejsou součástí distribuovaného projektu.','']
     listing.extend(f'- `{p.relative_to(ROOT).as_posix()}`' for p in paths)
     listing.append('- `SHA256SUMS.txt` (manifest ostatních souborů)')
     inventory.write_text('\n'.join(listing)+'\n',encoding='utf-8')
     manifest=ROOT/'SHA256SUMS.txt'
     # V6.0.6: the PC mirror runs from source (no EXE was requested).
-    required=['OJM_DDE_Dynamics/OJM_DDE_Dynamics.ino','firmware/OJM_DDE_V6_0_7_merged.bin','Vehicle_ECU_Simulator/main.py',
-        'Vehicle_ECU_Simulator/startup.py','Vehicle_ECU_Simulator/studio_theme.py','Vehicle_ECU_Simulator/studio_widgets.py','tools/build_halo_assets.py','tools/build_pc_assets.py','tools/convert_assets.py',
-        'README.md','CAN_PROTOCOL.md','VALIDATION.md','tools/build_signature_assets.py',
+    required=['OJM_DDE_Dynamics/OJM_DDE_Dynamics.ino','firmware/OJM_DDE_V6_0_8_merged.bin','Vehicle_ECU_Simulator/main.py',
+        'Vehicle_ECU_Simulator/startup.py','Vehicle_ECU_Simulator/studio_theme.py','Vehicle_ECU_Simulator/studio_widgets.py','tools/build_halo_assets.py','tools/build_pc_assets.py','tools/convert_assets.py','tools/build_canertia_assets.py',
+        'assets/source/canertia_powered_by_mask.png','README.md','CAN_PROTOCOL.md','VALIDATION.md','tools/build_signature_assets.py',
         'assets/source/logo_contours.json','assets/preview/halo_logo.png','assets/source/approved_logo_mask.png',
         'assets/source/logo_velke_cernybg_bilytext.png','OJM_DDE_Dynamics/src/WebFonts.h','OJM_DDE_Dynamics/src/FastCoverage.h',
         'Vehicle_ECU_Simulator/torus_rules.py','Vehicle_ECU_Simulator/scenario.py','assets/fonts/Sora-Variable.ttf','assets/fonts/Sora-OFL.txt','assets/studio/canertia_studio.png','assets/studio/ojmsystems_web.png','assets/fonts/Michroma-Regular.ttf','assets/fonts/Michroma-OFL.txt','THEME_CZ.md']
@@ -57,7 +57,7 @@ def package(output=None):
     assert all(name in names for name in required),'Incomplete source/release inventory'
     for name in ('CanTransport.h','DdeProtocol.h','DynamicsModel.h','DdeRenderer.h',
                  'BaselineGraphics.h','BaselineShapes.h','BaselineInput.h','SmartDial_Fonts_DINish.h','DdeNavigation.h','ArtTop.h','TitanStrokes.h',
-                 'AssetTypes.h','QspiStream.h','FastQspi.h','HaloAssets.h','HaloDraw.h','HaloStartup.h','HaloUi.h','SignatureAssets.h','SignaturePerf.h','WebFonts.h','FastCoverage.h','DevBench.h','TorusContext.h'):
+                 'AssetTypes.h','QspiStream.h','FastQspi.h','HaloAssets.h','HaloDraw.h','HaloStartup.h','HaloUi.h','SignatureAssets.h','SignaturePerf.h','WebFonts.h','FastCoverage.h','DevBench.h','TorusContext.h','CanertiaAssets.h'):
         assert f'OJM_DDE_Dynamics/src/{name}' in names,name
     assert 'OJM_DDE_Dynamics/build_opt.h' in names
     def write_and_verify():

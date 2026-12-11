@@ -1,3 +1,14 @@
+# V6.0.8 — ověření (startup „Lines“)
+
+Host (skutečné hlavičky firmwaru, WASI): render_test PASS — 4063 snímků == čisté rendery, z toho 291 odeslaných
+snímků startupu; hold loga se neposílá (0 přenosů); poslední snímek startupu == první snímek UI (auto + křídlo);
+časy 6980 ms, srážka 1000 ms, hold 3440–4740 ms, auto od 6060 ms; lasery 1504 / 1645 px. compare_startup: fast ==
+reference AA na všech 291 snímcích, max 37 888 px/snímek (dříve 46 k). test_startup_gaps (výpadky smyčky 9–250 ms)
+PASS, test_coverage (6M hran) PASS. Python 37 testů PASS, gui_smoke --capture PASS (validation/gui_startup_*.png).
+Arduino build (esp32 3.3.10): flash 687 398 B, RAM 122 916 B (dříve ~150 k: odpadly tabulky ∞/laseru).
+export_firmware, audit_release (všechny dřívější revize beze změny vč. 6.0.7) PASS.
+NEOVĚŘENO na desce: FPS startupu (Serial `startup lines+laser / erase / car`), vzhled na AMOLED. Host časy nejsou FPS.
+
 # V6.0.7 — ověření
 
 Python: 37 testů PASS (protokol, CommandEngine, worker, nové Qt GUI testy proti DemoBus: synchronizace, zámky se

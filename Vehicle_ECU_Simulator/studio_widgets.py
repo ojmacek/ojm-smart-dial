@@ -293,8 +293,4 @@ class StartupOverlay(QWidget):
         d = min(w * .6, h * .74); s = d / 466; oy = -h * .03
         p.save(); p.translate(w / 2 - 233 * s, h / 2 - 233 * s + oy); p.scale(s, s)
         self.s.paint(QtStartupPainter(p), min(self.elapsed(), self.s.total), 25, {}); p.restore()
-        e2 = self.elapsed(); k = smooth((e2 - self.s.fill_start - 300) / 450) * (1 - smooth((e2 - self.s.hold_end) / 250))
-        if k > 0:  # the product wordmark under the logo while it is held
-            pm = mask_pixmap('assets/studio/canertia_studio.png', TEXT); hh = 22 * s; ww = hh * pm.width() / pm.height()
-            p.setOpacity(fade * k); p.drawPixmap(QRectF(w / 2 - ww / 2, h / 2 + 128 * s + oy, ww, hh), pm, QRectF(pm.rect()))
         p.end()

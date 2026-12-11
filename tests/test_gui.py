@@ -25,7 +25,7 @@ class GuiTests(unittest.TestCase):
     def tearDown(self): self.w.close(); APP.processEvents()
     def test_startup_is_the_torus_startup(self):
         s = startup.Startup(startup.Assets())
-        self.assertTrue(6400 <= s.total <= 6600 and 980 <= s.close_at <= 1080, (s.total, s.close_at))
+        self.assertTrue(s.total == 6980 and s.hit_ms == 1000 and s.stage(4000) == 1, (s.total, s.hit_ms))
         w = Studio(demo=True, startup=True); w.show()
         try:
             self.pump(.3); self.assertTrue(w.overlay.isVisible()); w.overlay.skip(); self.pump(.6)

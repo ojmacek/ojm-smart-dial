@@ -1,3 +1,13 @@
+# OJM DDE V6.0.8 — startup „Lines“
+
+V6.0.8: startup je „Lines“ (schválen uživatelem 2026-12, CHOREOGRAPHY_CZ.md); nahrazuje „Nekonečno → laser“ a Titan.
+Měnit jen se souhlasem uživatele. Časy jsou animační ms náhledu (ST_*) přehrávané přes startup_anim (1,25×, hold
+1,3 s). Poslední snímek startupu == první snímek UI (auto tahem UI + křídlo). Každá položka je čistá funkce času;
+poškození: úseky mezi minulým a nynějším snímkem nebo sloty (startup_slots). HaloAssets.h ← build_halo_assets.py
+(pořadí laserů), CanertiaAssets.h ← build_canertia_assets.py; needitovat ručně. Studio startup.py mění se spolu.
+Firmware hraje pohled prostředního displeje (Drive; kuličky startují za bočními displeji); role a
+synchronizace tří displejů nejsou.
+
 # OJM DDE V6.0.7 — CANertia Studio
 
 V6.0.7: PC appka = CANertia Studio v PySide6 (main.py, studio_theme.py tokeny/fonty, studio_widgets.py, studio_paint.py

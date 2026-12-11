@@ -1,4 +1,4 @@
-"""CANertia Studio (V6.0.7): plays the car for the Torus dials and mirrors them over CAN.
+"""CANertia Studio (V6.0.8): plays the car for the Torus dials and mirrors them over CAN.
 
 Studio sends the car state (0x100) and, until Torus 3 exists, the Drive Torus Drive Mode (0x202); it mirrors and
 remote-controls the Performance Torus (0x201/0x301/0x211). The Torus is the authority: Studio shows what it reports.
@@ -19,7 +19,7 @@ from scenario import ScenarioRunner, STEPS
 from studio_theme import *
 from studio_widgets import *
 
-VERSION = '6.0.7'
+VERSION = '6.0.8'
 TITLES = TorusFace.TITLES
 ROWS = ((AERO, 'Active Aero', 'Aero'), (RWS, 'Rear Wheel Steering', 'RWS'), (TV, 'Torque Vectoring', 'TV'))  # the Torus page order
 WING = {0: 12, 1: 0, 2: 25, 3: 58}  # Aero value -> wing angle (0 = Auto at rest)

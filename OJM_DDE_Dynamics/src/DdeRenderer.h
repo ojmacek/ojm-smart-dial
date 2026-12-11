@@ -502,10 +502,7 @@ static void pool_lend_regions(){
   const size_t reserve=48*1024,free_now=heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   size_t want=min(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA),free_now>reserve?free_now-reserve:0);
   if(want>=8192){void *p=heap_caps_malloc(want&~(size_t)15,MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA|MALLOC_CAP_8BIT);if(p)pool_add_region(p,want&~(size_t)15);}
-  pool_add_region(dist_at,sizeof(dist_at));pool_add_region(tour_pts,sizeof(tour_pts));pool_add_region(tour_cum,sizeof(tour_cum));
-  pool_add_region(inf_pts,sizeof(inf_pts));pool_add_region(track_a_pts,sizeof(track_a_pts));pool_add_region(track_b_pts,sizeof(track_b_pts));
-  pool_add_region(track_a_cum,sizeof(track_a_cum));pool_add_region(track_b_cum,sizeof(track_b_cum));
-  pool_add_region(half_a_cum,sizeof(half_a_cum));pool_add_region(half_b_cum,sizeof(half_b_cum));
+  pool_add_region(laser_pts,sizeof(laser_pts));pool_add_region(laser_cum,sizeof(laser_cum));
 #endif
 }
 // ---- painting on both cores ----
@@ -616,9 +613,9 @@ static void render_startup(uint32_t now){
 }
 static void render_ui(uint32_t now){
  if(base_invalid){
-  // Entering the UI (after the Titan, or a skipped startup): the static layer and every item once.
+  // Entering the UI (after the startup car, or a skipped startup): the static layer and every item once.
   build_base();base_invalid=false;ui_reset_damage();
-  // After the Titan the panel already shows the first UI frame (verified by the host test): only the new glass
+  // After the startup the panel already shows the first UI frame (verified by the host test): only the new glass
   // edge of the base has to appear. A skipped startup leaves anything behind: then the whole screen once.
   if(startup_skipped){dirty(0,0,LCD_W,LCD_H);startup_skipped=false;}
   else{damage_arc(233,233,208,GLASS_A0,GLASS_A1,3);damage_adopt=true;}
@@ -659,7 +656,7 @@ static void render_tick(){
   render_startup(now);push_dirty(us);
 #if SHADOW_CHECK
   {static bool checked=false;const uint32_t e=now-startup_started;
-   if(!checked && stage==1 && e>startup_draw_ms+300 && g_push_buffer){checked=true;
+   if(!checked && stage==1 && e>STARTUP_HOLD_AT+300 && g_push_buffer){checked=true;
     memset(g_frame,0,FRAME_BYTES);halo_target_frame(g_frame);art_clip={0,0,LCD_W,LCD_H};render_startup_scene(e);
     uint32_t n=0;int x0=999,y0=999,x1=-1,y1=-1;char l[200];
     for(int y=0;y<LCD_H;++y)for(int x=0;x<LCD_W;++x){const size_t i=(size_t)y*LCD_W+x;if(g_frame[i]!=g_push_buffer[i]){

@@ -12,7 +12,7 @@ def transfer():
     candidates=['OJM_Smart_Dial_V5_6_CAN_FAST_baseline.zip','OJM_Smart_Dial_V5_6_1_CAN_FAST.zip','OJM_DDE_V6_0_DYNAMICS.zip','OJM_DDE_V6_0_1_DYNAMICS.zip']
     previous=[name for name in candidates if (release_dir/name).is_file()]
     missing=[name for name in candidates if name not in previous]
-    target=release_dir/'OJM_DDE_V6_0_7_NOTEBOOK.zip'
+    target=release_dir/'OJM_DDE_V6_0_8_NOTEBOOK.zip'
     expected={}
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as out:
         with zipfile.ZipFile(current) as source:

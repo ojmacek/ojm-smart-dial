@@ -1,3 +1,18 @@
+# OJM DDE V6.0.8 — startup „Lines“
+
+Uživatel vybral po sérii náhledů koncept „Lines“ (vlastní nápad: čáry zleva a zprava se srazí; jazyk stávajícího
+startupu jako reference) a požádal o nasazení do firmwaru. Popis a časy: CHOREOGRAPHY_CZ.md.
+- `src/HaloStartup.h` přepsaný: srážka, dva lasery, výplň, „powered by CANertia“, odebrání obrysů, přelet na střechu,
+  auto kreslené kuličkami a laserem; poslední snímek = první snímek UI. 6,98 s (dříve 6,49 s).
+- `src/HaloAssets.h` (← tools/build_halo_assets.py): obrysy loga rozdělené na laser A (OJM) a B (SYSTEMS), každý
+  uzavřený a začínající u středové linky. `src/CanertiaAssets.h` (← nový tools/build_canertia_assets.py z
+  assets/source/canertia_powered_by_mask.png): 168×12 px bajtů pokrytí, žádné dekódování obrázků za běhu.
+- `DdeRenderer.h`: poolu se po startupu půjčují nové tabulky (laser_pts, laser_cum); Serial fáze startupu
+  „lines+laser“, „erase“, „car“.
+- CANertia Studio: startup.py/studio_paint.py hrají tentýž startup (QPainter), starý nápis CANertia Studio pod logem
+  odpadl (startup má vlastní „powered by CANertia“).
+- Na desce zatím nenahráno ani neměřeno.
+
 # OJM DDE V6.0.7 — CANertia Studio
 
 PC aplikace je přepsaná: **CANertia Studio** (Python + PySide6/Qt místo Tkinteru), anglicky, ve stylu chystaného webu
