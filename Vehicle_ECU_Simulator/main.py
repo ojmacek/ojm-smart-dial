@@ -1,4 +1,4 @@
-"""CANertia Studio (V6.0.8): plays the car for the Torus dials and mirrors them over CAN.
+"""CANertia Studio (V6.0.9): plays the car for the Torus dials and mirrors them over CAN.
 
 Studio sends the car state (0x100) and, until Torus 3 exists, the Drive Torus Drive Mode (0x202); it mirrors and
 remote-controls the Performance Torus (0x201/0x301/0x211). The Torus is the authority: Studio shows what it reports.
@@ -14,12 +14,12 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, 
 from serial.tools import list_ports
 from protocol import *
 from can_link import CanWorker, EventMailbox, DemoBus
-from torus_rules import TorusRules, TUNING
+from torus_rules import TorusRules, TUNING, NO_CAR_DATA
 from scenario import ScenarioRunner, STEPS
 from studio_theme import *
 from studio_widgets import *
 
-VERSION = '6.0.8'
+VERSION = '6.0.9'
 TITLES = TorusFace.TITLES
 ROWS = ((AERO, 'Active Aero', 'Aero'), (RWS, 'Rear Wheel Steering', 'RWS'), (TV, 'Torque Vectoring', 'TV'))  # the Torus page order
 WING = {0: 12, 1: 0, 2: 25, 3: 58}  # Aero value -> wing angle (0 = Auto at rest)
@@ -318,9 +318,15 @@ class Studio(QMainWindow):
         word_s = {'ONLINE': 'Online', 'WAITING FOR DDE V2': 'Waiting for Torus'}.get(word, word.capitalize())
         if self.online and self.ack_ms is not None: word_s += f' · {self.ack_ms:.0f} ms'
         self.pill.set(word_s, self.online)
+    # V6.0.9: Signal Lost as the Torus reports it (state byte 5 bit 2) when online, else Studio's own prediction.
+    def torus_lost(self): return self.state.signal_lost if self.online else self.rules.lost
+    def lock_reason(self, command, value):
+        current = self.state.value(command)
+        if self.torus_lost() and command in (RWS, TV, AERO): return None if value == current else NO_CAR_DATA
+        return self.rules.lock_reason(command, value, current)
     def select(self, command, index):
         value = DISPLAY_ORDER[command][index]; label, seg = self.cards['performance'].rows[command]
-        reason = self.rules.lock_reason(command, value)
+        reason = self.lock_reason(command, value)
         if reason:
             seg.bounce(1 if index > seg.index else -1); label.set_note(f'Locked · {reason}', TEXT_2, 1.8); return
         if self.online:
@@ -384,7 +390,7 @@ class Studio(QMainWindow):
             c, v, msg = payload; self.pending.pop(c, None); self.logline('bad', msg.upper())
             if c in self.cards['performance'].rows:
                 label, seg = self.cards['performance'].rows[c]; seg.bounce()
-                reason = self.rules.lock_reason(c, v)
+                reason = self.lock_reason(c, v)
                 label.set_note('Refused · ' + (reason or 'by the Torus') if msg.startswith('Rejected') else 'No answer', TEXT_2, 2.4)
         elif kind == 'tx': self.logline('tx', payload)
         elif kind == 'error': self.logline('bad', 'ERROR ' + str(payload))
@@ -397,12 +403,12 @@ class Studio(QMainWindow):
         for command, _, _s in ROWS:
             label, seg = card.rows[command]; value = s.value(command)
             seg.set_index(DISPLAY_ORDER[command].index(value)); seg.pending = command in self.pending
-            seg.set_locked({i: r.lock_reason(command, v) for i, v in enumerate(DISPLAY_ORDER[command]) if r.lock_reason(command, v)})
+            seg.set_locked({i: self.lock_reason(command, v) for i, v in enumerate(DISPLAY_ORDER[command]) if self.lock_reason(command, v)})
             auto = r.auto_name(command) if value == (0 if command == AERO else 3) else None
             if command in self.pending: label.set_note('Sending', ACCENT_INK)
             elif auto: label.set_note(f'Auto · {title_case(auto)}', ACCENT_INK)
             else: label.set_note('')
-        face = card.face; vis = vis_of(s.page); c = (AERO, RWS, TV)[vis]; value = s.value(c)
+        face = card.face; vis = vis_of(s.page); c = (AERO, RWS, TV)[vis]; value = s.value(c); lost = self.torus_lost()
         face.page = vis; face.is_online = self.online or self.worker is None
         auto = r.auto_name(c) if value == (0 if c == AERO else 3) else None
         launch, boost = self.action_bits(); now = time.monotonic()
@@ -412,7 +418,7 @@ class Studio(QMainWindow):
         went = not launch and now - self.launch_seen < .9 and r.known and r.vehicle.speed >= TUNING.launch_go_kmh
         if boost: face.set_text('Boost', 'Active'); face.sub = ''
         elif launch or went: face.set_text('Launch Control', 'Go' if went else 'Ready'); face.sub = ''
-        else: face.set_text(TITLES[vis], title_case(MODES[c][value])); face.sub = title_case(auto) if auto else ''
+        else: face.set_text(TITLES[vis], title_case(MODES[c][value])); face.sub = NO_CAR_DATA if lost else title_case(auto) if auto else ''
         face.wing_target = WING[r.aero_auto] if s.aero == 0 else WING[s.aero]  # Auto: what it picks (rest 12 deg without car data)
         face.set_actions(*self.action_bits())
         card.set_status(('Demo · live' if self.demo else 'Live') if self.online else 'Offline', self.online)
@@ -436,15 +442,18 @@ class Studio(QMainWindow):
         if launch: act = 'Launch armed'
         elif boost: act = 'Boost running'
         elif cooling and not r.standing(): act = 'Boost cooling'
+        elif lost: act = '-'
         else: act = {0: '-', 1: 'Launch Control', 2: 'Boost'}[r.available_action(cooling)]
-        car = 'No signal' if not r.known else 'Charging' if v.state == CHARGING else 'Standing' if r.standing() else 'Driving'
+        # V6.0.9: after the car was heard, a dropout is Signal Lost (modes held, changes locked), not "standing".
+        car = 'Signal lost · modes held' if lost else 'No signal' if not r.known else 'Charging' if v.state == CHARGING else 'Standing' if r.standing() else 'Driving'
+        held = lambda name: f'Held · {name}' if lost else name
         vp.context.set_rows((
-            ('Car', car, not r.known),
+            ('Car', car, not r.known or lost),
             ('Long press', act, act == '-'),
-            ('Off (RWS, TV)', f'Locked > {TUNING.off_lock_kmh:.0f} km/h' if r.off_locked else 'Allowed', r.off_locked),
-            ('Drift', 'Allowed (Track)' if self.drive_sim == 2 else 'Track only', self.drive_sim != 2),
-            ('Aero Auto', title_case(AERO_MODES[r.aero_auto]) if r.known else 'At rest', not r.known),
-            ('RWS Auto', title_case(RWS_MODES[r.rws_auto]) if r.known else 'Neutral', not r.known)))
+            ('Off (RWS, TV)', 'Locked · no car data' if lost else f'Locked > {TUNING.off_lock_kmh:.0f} km/h' if r.off_locked else 'Allowed', r.off_locked or lost),
+            ('Drift', 'Locked · no car data' if lost else 'Allowed (Track)' if self.drive_sim == 2 else 'Track only', self.drive_sim != 2 or lost),
+            ('Aero Auto', held(title_case(AERO_MODES[r.aero_auto])) if r.known or r.lost else 'At rest', not r.known),
+            ('RWS Auto', held(title_case(RWS_MODES[r.rws_auto])) if r.known or r.lost else 'Neutral', not r.known)))
         now = time.monotonic(); sc = self.scenario; st = sc.step
         if st: self.bar.caption.set(st.caption, f'{sc.index + 1:02d} / {len(STEPS):02d}')
         elif sc.index >= len(STEPS): self.bar.caption.set('Scenario complete.', f'{len(STEPS):02d} / {len(STEPS):02d}')
@@ -462,7 +471,7 @@ class Studio(QMainWindow):
                 self.handle(kind, payload)
             self.vehicle.step(dt); frame = self.vehicle.frame()
             if self.worker and frame != self.sent_vehicle: self.worker.configure(vehicle=frame); self.sent_vehicle = frame
-            self.rules.update(frame if self.vehicle_on else None, self.drive_sim)
+            self.rules.update(frame if self.vehicle_on else None, self.drive_sim, int(now / VEHICLE_PERIOD))
             self.scenario.tick(now, self); self.sync()
             if self.animated is None: self.animated = self.root.findChildren(Painted) + [self.overlay]
             for w in self.animated:

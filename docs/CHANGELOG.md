@@ -1,3 +1,10 @@
+# V6.0.9 — fail-safe při výpadku dat auta
+
+- Signal Lost: po výpadku dat auta (0x100) Torus drží vybrané režimy a zamkne všechny změny (knob i CAN, ACK 1),
+  Launch/Boost nejdou, Auto drží poslední volbu, na displeji „No car data“; nikdy nepředpokládá stojící auto.
+  Bez dat od zapnutí dál funguje samostatně (bench). Konec po 3 rámcích za sebou. Zamrzlý alive counter = výpadek.
+  Stav 0x201 bajt 5 bit 2. CANertia Studio zrcadlí pravidla, DemoBus i zobrazení; scénář má krok s výpadkem.
+
 # V6.0.8 — startup „Lines“
 
 - Nový uživatelem schválený startup: srážka dvou čar, dva lasery (OJM / SYSTEMS), bílé logo s „powered by CANertia“,

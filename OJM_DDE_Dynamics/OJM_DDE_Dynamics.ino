@@ -203,7 +203,7 @@ void setup(){
   coverage_select_backend(); // Choose the cheaper AA path on this exact MCU.
   startup_prepare();         // Startup geometry once, before the first frame (no first-frame stall).
   can_publish_state(requested,0);can_begin();startup_started=millis();
-  Serial.println("OJM SYSTEMS DDE V6.0.8 / DYNAMICS / CAN v2 / Halo 2 / Performance Torus");
+  Serial.println("OJM SYSTEMS DDE V6.0.9 / DYNAMICS / CAN v2 / Halo 2 / Performance Torus");
 #if FAST_QSPI
   Serial.printf("qspi: %s transfer, TE edges per 50 ms: on %lu, TEOFF %lu, TEON %lu | segmented: TEOFF %lu, TEON quad %lu, off+on %lu\n",qspi_mode,
    (unsigned long)qspi_te_check[0],(unsigned long)qspi_te_check[1],(unsigned long)qspi_te_check[2],(unsigned long)qspi_te_check[3],(unsigned long)qspi_te_check[4],(unsigned long)qspi_te_check[5]);

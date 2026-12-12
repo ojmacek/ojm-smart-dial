@@ -1,4 +1,4 @@
-"""CANertia Studio smoke test (V6.0.8): runs the real window in demo mode (in-memory Torus, no port), drives the
+"""CANertia Studio smoke test (V6.0.9): runs the real window in demo mode (in-memory Torus, no port), drives the
 startup, the controls and part of the scenario, and saves window captures to validation/ with --capture."""
 from pathlib import Path
 import os, sys, argparse, json, time
@@ -41,6 +41,11 @@ def run(capture=False, sizes=((1600, 920), (1280, 720), (1920, 1080))):
         pump(.3); snap('gui_locked.png')
         w.select_drive(2); pump(.5); w.select(TV, 3); wait(lambda: w.state.tv == 3); report['drift_in_track'] = True
         w.select_drive(1); wait(lambda: w.state.tv == 2); report['drift_falls_back'] = True
+        # V6.0.9 Signal Lost: the car signal drops at speed, the Torus holds its modes and refuses changes.
+        w.vpanel.dropout.set_checked(True); w.toggle_dropout(); wait(lambda: w.state.signal_lost, 4); pump(.6)
+        w.select(TV, 1); assert w.state.tv == 2, 'no change without car data'
+        pump(.3); snap('gui_signal_lost.png'); report['signal_lost_holds'] = True
+        w.vpanel.dropout.set_checked(False); w.toggle_dropout(); wait(lambda: not w.state.signal_lost, 4); pump(.4)
         # Boost from the demo knob.
         w.demo_press(); wait(lambda: w.state.boost); pump(1.0); snap('gui_boost.png'); report['boost'] = True
         w.set_speed(0); w.set_state(0); wait(lambda: not w.state.boost, 6)

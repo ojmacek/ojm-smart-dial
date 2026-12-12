@@ -1,11 +1,27 @@
-# DDE CAN v2 — rozšíření V6.0.6.7 (Performance Torus)
+# DDE CAN v2 — rozšíření V6.0.6.7 (Performance Torus), fail-safe V6.0.9
+
+**V6.0.9 – výpadek dat auta (Signal Lost).** Rámce se nemění, mění se jen chování a přibyl bit 2 ve stavu 0x201:
+- Rámec 0x100 se bere jen tehdy, když se jeho **alive counter (bajt 6) změnil**. Opakovaný counter = zamrzlý
+  odesílatel → rámec se zahodí (CanTransport počítá `can_frozen_frames`). Přeskočený counter (ztracené rámce) nevadí.
+- Dokud od zapnutí nepřišel žádný platný rámec 0x100, Torus funguje samostatně (bench bez ECU): chová se jako
+  stojící auto, jako dřív.
+- Jakmile auto jednou slyšel a pak >500 ms nepřijde platný rámec (nebo counter zamrzne), přejde do **Signal Lost**:
+  vybrané režimy zůstanou, **každý jiný režim je zamčený** (knob i příkaz 0x301 → ACK 1), Launch ani Boost nejdou
+  (nachystaný Launch se zruší, Boost skončí), Auto drží poslední volbu, displej ukazuje „No car data“.
+  Nikdy nepředpokládá, že auto stojí. Stránky se dají procházet dál.
+- Signal Lost končí po **3 nových platných rámcích za sebou** (počítáno od posledního okamžiku bez dat) nebo restartem.
+- **Stav 0x201 bajt 5 bit 2** = Signal Lost. Studio 6.0.9 přijímá bity 0–2 (Studio 6.0.8 by stav s bitem 2 odmítlo,
+  firmware a Studio se nasazují spolu).
+
+Původní rámce a časování níže platí beze změny. Nové:
 
 Původní rámce a časování níže platí beze změny. Nové:
 
 **Stav vozidla 0x100** (auto / CANertia Studio → všechny Torusy), Classical, DLC 8:
 `[0xE5, stav, rychlost lo, rychlost hi, brzda, 0, alive 0–15, XOR]`
 - stav: 0 Park, 1 Drive, 2 Nabíjení; rychlost uint16 LE, krok 0,1 km/h, max 4000; brzda 0–100 %; bajt 5 = 0.
-- Neplatný rámec se zahodí. Bez platného rámce >500 ms = data neznámá → Torus se chová jako stojící auto.
+- Neplatný rámec se zahodí. Bez platného rámce >500 ms = data neznámá → do V6.0.8 se Torus choval jako stojící auto;
+  od V6.0.9 jen dokud auto od zapnutí neslyšel, jinak Signal Lost (viz nahoře).
 - Doporučená perioda 50–100 ms.
 
 **Drive Mode** se čte ze stavu Drive Torusu 0x202 (stejná kostra jako 0x201: 0xD2, …, XOR), bajt 2:

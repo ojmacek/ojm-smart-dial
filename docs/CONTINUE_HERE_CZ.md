@@ -1,3 +1,13 @@
+# Pokračování — V6.0.9 (fail-safe Signal Lost)
+
+Uživatel poslal rozbor od Gemini; probrali jsme ho. Odsouhlaseno: fail-safe při výpadku 0x100 (bench bez PC
+nesmí spadnout, v autě co nejbezpečnější reakce, při výpadku zamknout vše), alive counter zapnout naostro.
+Nedělá se: přejmenování složek (Arduino vyžaduje shodu složky a .ino, rozbilo by nástroje a audit). Trailer
+z GitHubu uživatel nechtěl (vráceno na stav 83b81d3 force-pushem). Hotovo ve firmwaru i ve Studiu, host testy PASS.
+Na desce NENAHRÁNO. Po nahrání ověřit: Studio přes CANable → Signal dropout při jízdě → na Torusu „No car data“,
+otočení se zastaví na vybraném režimu, Studio ukáže „Refused · No car data“; po vypnutí dropoutu se vše vrátí.
+Další možné kroky: E2E podle AUTOSAR (CRC místo XOR) až pro testy ve voze; README GitHubu (Next) podle rozboru.
+
 # Pokračování — V6.0.8 (startup „Lines“)
 
 Uživatel po náhledech (Ignition, Collision, Signature, Ciferník, Reveal, Light Bar zamítnuty) schválil „Lines“

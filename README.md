@@ -108,12 +108,19 @@ You only need three gestures: **turn, click and long press**.
   - RWS Off and TV Off can't be chosen above 120 km/h, and Drift only works in Drive Mode Track.
   - When you hit a locked option, the Torus tells you why.
   - If something asks for a locked value over CAN, it gets refused.
-- **Safe default.** If the car data disappears, the Torus behaves as if the car were standing.
+- **Fail-safe on signal loss.**
+  - If the car data (`0x100`) stops for 500 ms, or its alive counter freezes, the Torus goes to *Signal Lost*.
+  - It keeps the modes that are selected and refuses every other mode, from the knob and over CAN. Launch Control
+    and Boost aren't offered, and the Auto modes keep their last choice. The display says "No car data".
+  - It never assumes the car is standing. It gets out of Signal Lost after three fresh frames in a row.
+  - If no car data has arrived since power-up, the Torus works on its own, so it still runs on my desk without the
+    simulator.
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/media/torus_action.gif" alt="Launch Control and Boost on the Torus." width="100%"><br><sub>Launch Control and Boost</sub></td>
-    <td align="center" width="50%"><img src="docs/media/torus_locks.gif" alt="Bouncing on locked options shows the reason." width="100%"><br><sub>Locked options explain themselves</sub></td>
+    <td align="center" width="33%"><img src="docs/media/torus_action.gif" alt="Launch Control and Boost on the Torus." width="100%"><br><sub>Launch Control and Boost</sub></td>
+    <td align="center" width="33%"><img src="docs/media/torus_locks.gif" alt="Bouncing on locked options shows the reason." width="100%"><br><sub>Locked options explain themselves</sub></td>
+    <td align="center" width="33%"><img src="docs/media/torus_signal_lost.gif" alt="The car data is lost at speed: the Torus keeps Auto, shows No car data and stops the knob at the selected mode." width="100%"><br><sub>Signal Lost: modes held, changes refused</sub></td>
   </tr>
 </table>
 
@@ -167,13 +174,17 @@ flowchart LR
 
 | ID | Direction | Content |
 |---|---|---|
-| `0x100` | car → every Torus | Car state: park / drive / charging, speed (0.1 km/h), brake |
-| `0x201` | Performance → car | State: page, RWS, TV, Aero, Launch / Boost bits, heartbeat 200 ms |
+| `0x100` | car → every Torus | Car state: park / drive / charging, speed (0.1 km/h), brake, alive counter, XOR |
+| `0x201` | Performance → car | State: page, RWS, TV, Aero, Launch / Boost / Signal Lost bits, heartbeat 200 ms |
 | `0x301` | car → Performance | Command with a sequence number (page, RWS, TV, Aero) |
 | `0x211` | Performance → car | ACK: 0 applied, 1 refused |
 | `0x202` | Drive → others | Drive Mode: Comfort / Sport / Track / My |
 
 The full byte layouts are in [docs/CAN_PROTOCOL.md](docs/CAN_PROTOCOL.md). My working notes are in Czech.
+
+Every frame carries a 4-bit alive counter and an XOR checksum, and the Torus ignores a car frame whose counter
+didn't move. That's enough for the bench. For testing in a car, I plan proper end-to-end protection with a CRC
+instead of the XOR.
 
 ## Things I learned making it smooth
 
@@ -237,12 +248,17 @@ The host tests need `pip install -r tools/requirements.txt`.
 
 | | |
 |---|---|
-| **Performance Torus** | Works on the real board (CANertia V0.1). The new startup passes the frame-by-frame renderer tests; I haven't flashed it yet. |
+| **Performance Torus** | Works on the real board (CANertia V0.1). The new startup and the fail-safe pass the frame-by-frame tests; I haven't flashed them yet. |
 | **CANertia Studio** | V0.1, tested with the board over a CANable. |
 | **Energy and Drive Torus** | *Planned.* Same firmware core, different role at build time. |
 | **Studio** | *Next:* proper throttle and brake physics. |
 
-Next I want to build the housing for three Torus dials, wire them together and let the startup run across all three.
+What I want to do next, in this order:
+
+- [ ] Flash the fail-safe and test a real signal loss with the CANable.
+- [ ] Build the console with three Torus dials and wire them to one CAN bus.
+- [ ] Test the printed mechanism under heat and long use (creep and wear), and plan how it would be made for real.
+- [ ] Later: my own PCB instead of the stack of ready-made modules.
 
 My very first prototype was a climate-control dial; it lives in [`legacy/`](legacy/README.md). Here's a
 [video of it](https://www.youtube.com/watch?v=JF2uquMCpn4&t=3s). Wiring and pins are in

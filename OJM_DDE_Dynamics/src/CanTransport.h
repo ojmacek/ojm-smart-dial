@@ -11,6 +11,8 @@ static uint32_t can_invalid_frames=0,can_complete_cycles=0;
 // V6.0.6.7: the car's state and the Drive Torus mode, latest frame wins (the UI reads them through can_take_context).
 static VehicleState can_vehicle;static uint8_t can_drive_mode=DRIVE_UNKNOWN;
 static uint32_t can_vehicle_at=0,can_drive_at=0,can_vehicle_revision=0,can_drive_revision=0;
+// V6.0.9: last alive counter of the car frame (255: none yet) and how many frozen (repeated) frames were ignored.
+static uint8_t can_vehicle_alive=255;static uint32_t can_frozen_frames=0;
 
 static void can_publish_state(const RequestedState &requested,uint8_t faults) {
   const uint8_t next[6]={DDE_MAGIC,requested.page,requested.rws,requested.tv,requested.aero,faults};
@@ -92,6 +94,7 @@ static void can_transport_task(void *) {
             }
             if(msg.identifier==VEHICLE_ID){
               VehicleState vehicle;if(!dde_decode_vehicle(msg.data,msg.data_length_code,vehicle)){++can_invalid_frames;continue;}
+              if(!dde_alive_advanced(can_vehicle_alive,vehicle.alive)){++can_frozen_frames;continue;}
               portENTER_CRITICAL(&can_mailbox_mux);can_vehicle=vehicle;can_vehicle_at=now;++can_vehicle_revision;portEXIT_CRITICAL(&can_mailbox_mux);
               continue;
             }

@@ -1,3 +1,17 @@
+# V6.0.9 — ověření (fail-safe Signal Lost)
+
+Host (skutečné hlavičky firmwaru, WASI): render_test PASS — 4468 snímků == čisté rendery; nový blok Signal Lost:
+dekódování 0x100 a alive counteru (opakovaný = zamrzlý), výpadek <500 ms není ztráta, po 500 ms Signal Lost, Auto
+drženo, Off zamčen, Launch/Boost odmítnuty, bit 2 publikován, jen vybraný režim povolen, CAN příkaz odmítnut (ACK 1),
+stránky jdou dál, narážka „No car data“, 1–2 rámce nestačí, 3 rámce obnoví, Launch zrušen, Boost ukončen, po restartu
+samostatný režim. Nahrávka validation/firmware_signal_lost.gif. compare_startup (fast == reference AA) a
+test_startup_gaps PASS (startup beze změny). Python 41 testů PASS (nové: pravidla, DemoBus se zamrzlým counterem a
+odmítnutím, bit 2, GUI výpadek); gui_smoke --capture PASS vč. validation/gui_signal_lost.png. Jeden test selhal
+2× v ~35 bězích a nepodařilo se ho zopakovat (nejspíš časově citlivý test; po úpravě DemoBus na vlastní hodiny už ne).
+Arduino build (esp32 3.3.10): flash 688 054 B, RAM 122 940 B. export_firmware, audit_release (vše od 6.0.1 beze změny
+vč. 6.0.8; proti 6.0.8 jen záměrné změny) a package_release PASS.
+NEOVĚŘENO na desce: skutečný výpadek přes CANable, vzhled řádku na AMOLED. Host časy nejsou FPS.
+
 # V6.0.8 — ověření (startup „Lines“)
 
 Host (skutečné hlavičky firmwaru, WASI): render_test PASS — 4063 snímků == čisté rendery, z toho 291 odeslaných

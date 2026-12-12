@@ -11,6 +11,8 @@
 // a stream during Boost that slows down as it runs out). A turn or the selector during Boost ends the view.
 // V6.0.6.9: a locked option is a grey segment of full length; bouncing on it shows its name in grey with the
 // reason below ("Track only", "Above 120 km/h") for 0.8 s.
+// V6.0.9: while the car link is lost (Signal Lost, TorusContext.h) "No car data" stays on that hint line (fades
+// in and out over 200 ms); every other option is a locked grey segment and a bounce names it with the same reason.
 static constexpr uint16_t UI_BLUE=0x2ADF,UI_GLOW=0x01DF,UI_GREY=0x7C11,UI_RING=0x18E4,UI_RING_EDIT=0x11D7,UI_PULSE=0x7CDF;
 static constexpr uint16_t UI_MARK=0x2166,UI_MARK_EDIT=0x4A8B,UI_SEG=0x112B,UI_SEG_OFF=0x2146,UI_TITLE_EDIT=0x5B2E;
 static constexpr uint16_t UI_WHEEL=0x31C8,UI_WHEEL_OFF=0x2966,UI_HEAD_GLOW=0x3B5F,UI_LOCKED=0x4208;  // locked: neutral grey
@@ -36,6 +38,7 @@ struct UiState {
  // Action view: on/off with the time and value it started from (its blend is a pure function of time).
  bool axOn=false,axDismissed=false,axBoost=false;int32_t axAt=UI_NEVER;float axFrom=0;
  uint32_t lockSeen=0;int32_t lockAt=UI_NEVER;uint8_t lockPos=0;const char *lockReason=nullptr;
+ bool lost=false;int32_t lostAt=UI_NEVER;float lostFrom=0;  // V6.0.9 Signal Lost line (its fade is a function of time)
  float pagePos=0,pageVel=0,lead=0,leadVel=0,trail=0,trailVel=0,wing=25,wingVel=0,az=0,azVel=0;
  float rear=0,rearVel=0,prevRear=0,fb=0,fbVel=0,tq[4]={0,0,0,0},tqVel[4]={0,0,0,0},dim=.9f,exitK=1;
  int32_t introAt=UI_NEVER,editAt=UI_NEVER,exitAt=UI_NEVER,pulseAt=UI_NEVER,commitAt=UI_NEVER,edgeAt=UI_NEVER;
@@ -44,6 +47,11 @@ struct UiState {
  uint32_t seenCommit=0,seenEdge=0;UiTransition tr;UiTvAnim tv;
 };
 static UiState ui;
+// Signal Lost line: 0..1, fading over 200 ms from wherever it was when the link changed.
+static float ui_lost_k(int32_t now){
+ if(ui.lostAt==UI_NEVER)return ui.lost?1:0;
+ const float k=smooth((now-ui.lostAt)/200.f);return ui.lostFrom+((ui.lost?1:0)-ui.lostFrom)*k;
+}
 // What the car shows: Auto shows the position it picks from the situation (no car data: the Auto rest look).
 static uint8_t ui_wing_pos(uint8_t shown){return shown==0?torus.aero_auto:shown;}
 static uint8_t ui_rws_pos(uint8_t shown){return shown==1?torus.rws_auto:shown;}
@@ -77,6 +85,7 @@ static void ui_begin_scene(int32_t now){
   for(int i=0;i<4;++i)ui.tq[i]=UI_TQ[ui.applied[2]][i];ui.fb=ui_rws_pos(ui.applied[1])==2;
   ui.seenAeroAuto=torus.aero_auto;ui.seenRwsAuto=torus.rws_auto;ui.actSeen=torus.event_seq;ui.lockSeen=nav_lock_seq;
   ui.seenCommit=nav_commit_seq;ui.seenEdge=nav_edge_seq;ui.last=now;
+  ui.lost=torus_link_lost();ui.lostAt=UI_NEVER;ui.lostFrom=ui.lost?1:0;
  }
 }
 static void ui_pour(int32_t now,uint8_t to_pos){
@@ -111,6 +120,7 @@ static void ui_update(int32_t now){
  if(nav_lock_seq!=ui.lockSeen){ui.lockSeen=nav_lock_seq;
   if(vis_of(nav_lock_page)==ui.page){ui.lockAt=now;ui.lockPos=nav_lock_pos;ui.lockReason=torus_lock_reason(nav_lock_page,nav_lock_pos);}}
  if(!ui.edit || ui.lockAt>now)ui.lockAt=UI_NEVER;
+ if(torus_link_lost()!=ui.lost){ui.lostFrom=ui_lost_k(now);ui.lost=!ui.lost;ui.lostAt=now;}
  if(nav_commit_seq!=ui.seenCommit){ui.seenCommit=nav_commit_seq;ui.commitAt=now;if(ui.page==0)ui.flowAt=now+80;}
  // Auto picked another position (the car got faster, braked...): the same cues as a change by hand.
  if(torus.aero_auto!=ui.seenAeroAuto){ui.seenAeroAuto=torus.aero_auto;if(ui.page==0 && ui_shown(0)==0)ui.flowAt=now+80;}
@@ -366,6 +376,9 @@ static float ui_lock_k(int32_t now){
  if(ui.lockAt==UI_NEVER)return 0;const int32_t e=now-ui.lockAt;if(e<0 || e>=800)return 0;
  return smooth(e/80.f)*(1-smooth((e-650)/150.f));
 }
+// The hint line under the mode name: "No car data" while lost (or fading), otherwise the lock reason of a bounce.
+static const char *ui_hint_text(int32_t now){return ui_lost_k(now)>0?TORUS_NO_DATA:ui.lockReason;}
+static float ui_hint_alpha(int32_t now,float lkA){return max(ui_lost_k(now),lkA);}
 static float ui_lights_alpha(int32_t now){return ui.axBoost?0:ui_ax(now);}
 static float ui_light(int32_t now,int i){return torus.action==ACTION_LAUNCH?smooth((now-ui.actAt-220-160*i)/70.f):0;}
 static HaloBox ui_title_box(const UiTexts &t,const UiOverlay &o){
@@ -540,8 +553,9 @@ static void ui_paint(int32_t now){
   if(ovA>0)halo_text(g_frame,WEB_MODE,ov.name,233,364,WHITE,ovA);
   if(lkA>0)halo_text(g_frame,WEB_MODE,UI_MODES[page][ui.lockPos],233,364,UI_GREY,lkA);
  }
- if(lkA>0 && clip_hits(ui_text_box(WEB_LABEL,ui.lockReason,0,nullptr,UI_HINT_TOP,UI_HINT_BOTTOM)))
-  halo_text(g_frame,WEB_LABEL,ui.lockReason,233,400,UI_GREY,lkA);
+ {const char *hint=ui_hint_text(now);const float hA=ui_hint_alpha(now,lkA);
+  if(hint && hA>0 && clip_hits(ui_text_box(WEB_LABEL,hint,0,nullptr,UI_HINT_TOP,UI_HINT_BOTTOM)))
+   halo_text(g_frame,WEB_LABEL,hint,233,400,UI_GREY,hA);}
  prof_mark(PROF_TEXT);
 }
 
@@ -681,8 +695,9 @@ static void ui_mark_damage(int32_t now){
  damage_item(ui_slots[4],true,ui_title_box(t,ov),st.h);
  const float lk=ui_lock_k(now);sn.addf(lk);sn.add(ui.lockPos);
  damage_item(ui_slots[5],true,ui_name_box(t,ov,lk),sn.h);
- {const float lkA=smooth(lk*2-1);HaloSig sh2;sh2.addf(lkA);sh2.add(ui.lockReason?(int32_t)(intptr_t)ui.lockReason:0);
-  damage_item(ui_slots[18],lkA>0,ui.lockReason?ui_text_box(WEB_LABEL,ui.lockReason,0,nullptr,UI_HINT_TOP,UI_HINT_BOTTOM):HaloBox{},sh2.h);}
+ {const float lkA=smooth(lk*2-1);const char *hint=ui_hint_text(now);const float hA=ui_hint_alpha(now,lkA);
+  HaloSig sh2;sh2.addf(hA);sh2.add(hint?(int32_t)(intptr_t)hint:0);
+  damage_item(ui_slots[18],hint && hA>0,hint?ui_text_box(WEB_LABEL,hint,0,nullptr,UI_HINT_TOP,UI_HINT_BOTTOM):HaloBox{},sh2.h);}
  // Quick-action arc: while only its length changes (the hold filling, Boost counting down) just the swept pieces
  // with their heads; any change of its look repaints the halo band.
  // A full ring is painted by the ring table, a partial one as an arc (slightly different pixels): switching

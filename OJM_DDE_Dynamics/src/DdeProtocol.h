@@ -35,11 +35,17 @@ static constexpr uint16_t VEHICLE_ID=0x100;
 static constexpr uint8_t VEHICLE_MAGIC=0xE5;
 enum VehicleMode : uint8_t { VEHICLE_PARK, VEHICLE_DRIVE, VEHICLE_CHARGING };
 enum DriveMode : uint8_t { DRIVE_COMFORT, DRIVE_SPORT, DRIVE_TRACK, DRIVE_MY, DRIVE_UNKNOWN=255 };
-struct VehicleState { uint8_t mode=VEHICLE_PARK; float speed=0; uint8_t brake=0; };
+struct VehicleState { uint8_t mode=VEHICLE_PARK; float speed=0; uint8_t brake=0; uint8_t alive=0; };
 static bool dde_decode_vehicle(const uint8_t *d,uint8_t length,VehicleState &out) {
   if(length!=8 || d[0]!=VEHICLE_MAGIC || dde_checksum(d,7)!=d[7] || d[1]>VEHICLE_CHARGING || d[4]>100 || d[5] || d[6]>15) return false;
   const uint16_t speed=(uint16_t)d[2]|((uint16_t)d[3]<<8); if(speed>4000) return false;
-  out.mode=d[1];out.speed=speed*.1f;out.brake=d[4];return true;
+  out.mode=d[1];out.speed=speed*.1f;out.brake=d[4];out.alive=d[6];return true;
+}
+// V6.0.9: the alive counter must move. A sender that repeats the same counter is frozen (stuck software sending
+// stale data): its frames are ignored, so the car data times out and the Torus goes to Signal Lost. last=255: none yet.
+static bool dde_alive_advanced(uint8_t &last,uint8_t alive) {
+  if(alive==last) return false;
+  last=alive;return true;
 }
 static bool dde_decode_drive_mode(const uint8_t *d,uint8_t length,uint8_t &mode) {
   if(length!=8 || d[0]!=DDE_MAGIC || dde_checksum(d,7)!=d[7] || d[2]>DRIVE_MY) return false;

@@ -60,6 +60,8 @@ static void navigation_service(uint32_t now){
     if(detail_open){nav_commit();edit_page=requested.page;edit_candidate=applied_position(edit_page);}
   }
   if(!detail_open)return;
+  // V6.0.9: the car link was lost with a candidate not sent yet: it is dropped (the selector shows the held mode).
+  if(edit_pending && torus_link_lost() && torus_locked(edit_page,edit_candidate))edit_pending=false;
   if(edit_pending && (uint32_t)(now-nav_turn_at)>=NAV_COMMIT_MS)nav_commit();
   // Without a local candidate the selector mirrors remote mode changes.
   if(!edit_pending)edit_candidate=applied_position(edit_page);

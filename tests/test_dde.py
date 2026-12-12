@@ -7,6 +7,7 @@ from dataclasses import replace
 from protocol import *
 from can_link import CommandEngine,TelemetryScheduler,DemoBus,CanWorker,EventMailbox
 from ecu import DynamicsEcu
+import can
 
 def ack(message,status=0,profile=DYNAMICS):return checked_frame(profile.ack_id,bytes(message.data)+bytes((status,)))
 
@@ -77,7 +78,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(len(ids),len(set(ids)))
     def test_state_roundtrip_and_invalid(self):
         state=DialState(2,2,3,1,3,15);self.assertEqual(decode_state(encode_state(state),0),state)
-        for index,value in ((0,0),(1,3),(2,4),(3,4),(4,4),(5,4),(6,16)):
+        for index,value in ((0,0),(1,3),(2,4),(3,4),(4,4),(5,8),(6,16)):
             m=encode_state(state);m.data[index]=value;m.data[7]=checksum(m.data[:7]);self.assertIsNone(decode_state(m,0))
     def test_all_telemetry_fields_roundtrip(self):
         original=Telemetry(123.4,-21.2,93,-4.8,3.2,2,11,22,33,34,-65,95,38,3,11,3,-1.23,42)
@@ -183,5 +184,43 @@ class WorkerTests(unittest.TestCase):
         worker=CanWorker('DEMO',EventMailbox(),AckBus);worker.start()
         try:time.sleep(.1);self.assertFalse(worker.online)
         finally:worker.stop();worker.join(2)
+
+class SignalLostTests(unittest.TestCase):
+    """V6.0.9 fail-safe: the same decisions as TorusContext.h (host test render_test.cpp covers the firmware)."""
+    def test_rules_standalone_until_the_car_is_heard(self):
+        from torus_rules import TorusRules,LINK_NONE,LAUNCH
+        r=TorusRules();r.update(None,None,0)
+        self.assertEqual(r.link,LINK_NONE);self.assertIsNone(r.lock_reason(RWS,1,3));self.assertEqual(r.available_action(False),LAUNCH)
+    def test_rules_signal_lost_and_recovery(self):
+        from torus_rules import TorusRules,LINK_OK,LINK_LOST,NONE,NO_CAR_DATA
+        r=TorusRules();fast=Vehicle(DRIVE_STATE,100,0)
+        r.update(fast,None,1);self.assertEqual(r.link,LINK_OK);self.assertEqual((r.aero_auto,r.rws_auto),(2,1))
+        r.update(None,None,1)
+        self.assertEqual(r.link,LINK_LOST);self.assertFalse(r.known);self.assertTrue(r.off_locked)
+        self.assertEqual((r.aero_auto,r.rws_auto),(2,1),'Auto picks held, never the standing look')
+        self.assertEqual(r.lock_reason(RWS,1,3),NO_CAR_DATA);self.assertIsNone(r.lock_reason(RWS,3,3))
+        self.assertEqual(r.lock_reason(AERO,1,0),NO_CAR_DATA);self.assertEqual(r.available_action(False),NONE)
+        r.update(fast,None,2);r.update(fast,None,3);self.assertEqual(r.link,LINK_LOST,'two frames are not enough')
+        r.update(fast,None,4);self.assertEqual(r.link,LINK_OK);self.assertIsNone(r.lock_reason(RWS,2,3))
+    def test_demo_torus_signal_lost_frozen_counter_and_refusal(self):
+        clock=[100.];bus=DemoBus();bus.clock=lambda:clock[0];fast=Vehicle(DRIVE_STATE,100,0)
+        def state():
+            for _ in range(8):
+                m=bus.recv()
+                if m is not None and m.arbitration_id==DYNAMICS.state_id:return decode_state(m,0)
+        def command(c,v):
+            bus.send(can.Message(arbitration_id=DYNAMICS.command_id,data=bytes((c,v,1,0,0,0)),is_extended_id=False))
+            return bus.recv().data[6]
+        for alive in range(4):bus.send(encode_vehicle(fast,alive));clock[0]+=.05
+        bus.last_state=-1e9;self.assertFalse(state().signal_lost)
+        for _ in range(12):bus.send(encode_vehicle(fast,3));clock[0]+=.05  # frozen alive counter
+        bus.last_state=-1e9;st=state();self.assertTrue(st.signal_lost,'a frozen counter ends in Signal Lost')
+        self.assertEqual(command(RWS,1),1,'Signal Lost refuses a mode change');self.assertEqual(command(RWS,st.rws),0)
+        bus.long_press();self.assertEqual(bus.action,0,'no Launch on unknown speed')
+        for alive in (4,5,6):bus.send(encode_vehicle(fast,alive));clock[0]+=.05
+        bus.last_state=-1e9;self.assertFalse(state().signal_lost,'three fresh frames end it')
+    def test_state_bit2_is_accepted(self):
+        st=decode_state(encode_state(DialState(faults=4)),0);self.assertTrue(st.signal_lost)
+        self.assertIsNone(decode_state(encode_state(DialState(faults=8)),0))
 
 if __name__=='__main__':unittest.main(verbosity=2)

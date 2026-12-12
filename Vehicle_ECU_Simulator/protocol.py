@@ -79,11 +79,13 @@ class DialState:
 
     def value(self, command):
         return {PAGE:self.page, RWS:self.rws, TV:self.tv, AERO:self.aero}[command]
-    # Byte 5 since V6.0.6.7: bit 0 Launch armed, bit 1 Boost running.
+    # Byte 5 since V6.0.6.7: bit 0 Launch armed, bit 1 Boost running; V6.0.9 bit 2 Signal Lost (car data lost).
     @property
     def launch(self): return bool(self.faults & 1)
     @property
     def boost(self): return bool(self.faults & 2)
+    @property
+    def signal_lost(self): return bool(self.faults & 4)
 
 def encode_state(state, profile=DYNAMICS):
     return checked_frame(profile.state_id, (MAGIC, state.page, state.rws, state.tv, state.aero, state.faults, state.alive & 15))
@@ -91,7 +93,7 @@ def encode_state(state, profile=DYNAMICS):
 def decode_state(message, now, profile=DYNAMICS):
     if not standard(message, profile.state_id, 8): return None
     d = message.data
-    if d[0] != MAGIC or checksum(d[:7]) != d[7] or d[5] & ~3 or d[6] > 15: return None
+    if d[0] != MAGIC or checksum(d[:7]) != d[7] or d[5] & ~7 or d[6] > 15: return None
     if not all(valid_value(c, d[i]) for i,c in enumerate((PAGE,RWS,TV,AERO), 1)): return None
     return DialState(*d[1:7], now)
 

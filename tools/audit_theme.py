@@ -1,10 +1,10 @@
-"""V6.0.8 integrity audit: every earlier revision unchanged; versus V6.0.7 only the startup changed (the approved
-"Lines" in the firmware and its mirror in CANertia Studio) plus the version."""
+"""V6.0.9 integrity audit: every earlier revision unchanged; versus V6.0.8 only the car-signal fail-safe changed
+(Signal Lost in the firmware and its mirror in CANertia Studio) plus the version."""
 from pathlib import Path
 import hashlib,json
 
 ROOT=Path(__file__).resolve().parents[1]
-PREVIOUS=ROOT.parent/'DDE_V6_0_7_DYNAMICS'
+PREVIOUS=ROOT.parent/'DDE_V6_0_8_DYNAMICS'
 # Firmware: DMA panel transfer (FastQspi.h/QspiStream.h), scanline wing fill, chunk-culled polylines, row-indexed
 # outline, run-walked glyphs, memset restore, line-following car damage, per-item segments/bar/wheels/ring damage.
 # V6.0.6.3: row runs for long lines, cross-product arcs without sqrt in the core, exact arc boxes, optimised ring
@@ -25,9 +25,12 @@ PREVIOUS=ROOT.parent/'DDE_V6_0_7_DYNAMICS'
 # port, Torus rules mirror, Torus demo bus, scenario, car (0x100) and Drive Torus (0x202) simulation.
 # V6.0.8: new user-approved startup "Lines" (HaloStartup.h, laser routes in HaloAssets.h, "powered by CANertia" in
 # CanertiaAssets.h); the renderer only lends the new startup tables to the pool; Serial names of the startup phases.
-FW_CHANGED={'OJM_DDE_Dynamics.ino','src/HaloStartup.h','src/HaloAssets.h','src/DdeRenderer.h'}
-FW_NEW={'src/CanertiaAssets.h'}
-PC_CHANGED={'main.py','startup.py','studio_paint.py','studio_widgets.py'}
+# V6.0.9: fail-safe on car-signal loss (TorusContext.h Signal Lost: modes held, other modes locked, no Launch/Boost,
+# Auto held, 3-frame recovery; frozen alive counter ignored in CanTransport.h/DdeProtocol.h; state byte 5 bit 2;
+# a pending selector candidate is dropped (DdeNavigation.h); "No car data" line in HaloUi.h). Studio mirrors it.
+FW_CHANGED={'OJM_DDE_Dynamics.ino','src/TorusContext.h','src/HaloUi.h','src/DdeNavigation.h','src/DdeProtocol.h','src/CanTransport.h'}
+FW_NEW=set()
+PC_CHANGED={'main.py','torus_rules.py','can_link.py','protocol.py','scenario.py'}
 PC_NEW=set()
 PC_REMOVED=set()
 
@@ -50,9 +53,9 @@ def run():
             digest,name=line.split('  ',1)
             assert hashlib.sha256((previous/name).read_bytes()).hexdigest()==digest,(version,name);count+=1
         preserved[version]=count
-    assert 'V6_0_7' in preserved,'V6.0.7 manifest missing'
+    assert 'V6_0_8' in preserved,'V6.0.8 manifest missing'
     fw=compare('OJM_DDE_Dynamics',FW_CHANGED,FW_NEW);pc=compare('Vehicle_ECU_Simulator',PC_CHANGED,PC_NEW,PC_REMOVED)
-    for keep in ('src/BaselineGraphics.h','src/FastCoverage.h','src/FastQspi.h','src/SignatureAssets.h','src/TitanStrokes.h','src/HaloDraw.h','src/CanTransport.h','src/BaselineInput.h','src/HaloUi.h','src/TorusContext.h','src/DdeNavigation.h','src/DynamicsModel.h','src/DdeProtocol.h'):
+    for keep in ('src/BaselineGraphics.h','src/FastCoverage.h','src/FastQspi.h','src/SignatureAssets.h','src/TitanStrokes.h','src/HaloDraw.h','src/BaselineInput.h','src/DynamicsModel.h','src/HaloStartup.h','src/HaloAssets.h','src/CanertiaAssets.h','src/DdeRenderer.h'):
         assert keep in fw,keep
     # The encoder hysteresis and the button debounce/long press are unchanged (only a read-only hold view was added).
     read=lambda base,name:(base/'OJM_DDE_Dynamics/src'/name).read_text(encoding='utf-8').replace(chr(13),'')
@@ -60,10 +63,10 @@ def run():
     assert enc(read(ROOT,'BaselineInput.h'))==enc(read(PREVIOUS,'BaselineInput.h')),'encoder hysteresis unchanged'
     button=lambda t:''.join(l for l in t.split('static ButtonEvent read_encoder_button() {')[1].split(chr(10)) if 'g_button_down' not in l)
     assert button(read(ROOT,'BaselineInput.h'))==button(read(PREVIOUS,'BaselineInput.h')),'debounce and long press unchanged'
-    # The CAN worker keeps its driver setup, bus recovery, ACK priority and heartbeat; it only receives two more IDs.
+    # The CAN worker keeps its driver setup, bus recovery, ACK priority and heartbeat; V6.0.9 only adds the alive check.
     can_now,can_before=read(ROOT,'CanTransport.h'),read(PREVIOUS,'CanTransport.h')
     for line in can_before.split(chr(10)):assert line in can_now,('CAN worker line removed or changed',line)
-    for keep in ('ecu.py','adapters.py'):assert keep in pc,keep
+    for keep in ('ecu.py','adapters.py','startup.py','studio_paint.py','studio_widgets.py'):assert keep in pc,keep
     before=(PREVIOUS/'OJM_DDE_Dynamics/OJM_DDE_Dynamics.ino').read_text(encoding='utf-8')
     after=(ROOT/'OJM_DDE_Dynamics/OJM_DDE_Dynamics.ino').read_text(encoding='utf-8')
     nl=chr(10)
@@ -73,23 +76,24 @@ def run():
     setup=lambda t:t.split('void setup(){')[1].split('void loop(){')[0]
     # Setup may differ only by the version and the transfer start (FAST_QSPI, the queued device and its report).
     keep=lambda t:nl.join(l for l in t.replace(chr(13),'').split(nl) if 'FAST_QSPI' not in l and 'fast_qspi_begin' not in l and 'render_pool_begin' not in l and 'qspi' not in l and 'fillRect' not in l and l.strip()!='#endif')
-    assert keep(setup(after)).replace('V6.0.8 /','V6.0.7 /')==keep(setup(before)),'setup: version only'
+    assert keep(setup(after)).replace('V6.0.9 /','V6.0.8 /')==keep(setup(before)),'setup: version only'
     loop=after.split('void loop(){')[1]
     assert loop.index('consume_encoder_delta')<loop.index('model_service')<loop.index('navigation_input')<loop.index('render_tick'),'loop order kept'
-    # The renderer changed only where it names the startup: the tables it lends to the pool, the shadow check, comments.
-    rb,ra=[(base/'OJM_DDE_Dynamics/src/DdeRenderer.h').read_text(encoding='utf-8').replace(chr(13),'').split(nl) for base in (PREVIOUS,ROOT)]
-    for l in set(rb)^set(ra):assert 'pool_add_region' in l or 'startup_draw_ms' in l or 'STARTUP_HOLD_AT' in l or l.lstrip().startswith('//'),('renderer change',l)
-    # Only the startup report names in the sketch body changed.
-    for l in set(before.split(nl))^set(after.split(nl)):assert 'names[]' in l or 'V6.0.' in l,('sketch change',l)
+    # Only the version in the sketch body changed (the startup stays the approved "Lines", unchanged files above).
+    for l in set(before.split(nl))^set(after.split(nl)):assert 'V6.0.' in l,('sketch change',l)
+    # The fail-safe: the first car frame is trusted, a loss after it is Signal Lost (never "standing").
+    ctx=read(ROOT,'TorusContext.h')
+    for needle in ('LINK_LOST','vehicle_recover_frames=3','torus_link_lost()?4:0','No car data'):assert needle in ctx,needle
     renderer=(ROOT/'OJM_DDE_Dynamics/src/DdeRenderer.h').read_text(encoding='utf-8')
     assert 'x&=~1;y&=~1;right=(right+1)&~1;bottom=(bottom+1)&~1;' in renderer,'CO5300 even windows before restore/draw/pack'
-    for name in ('CAN_PROTOCOL.md','assets/source/logo_contours.json','assets/preview/halo_logo.png','assets/fonts/Michroma-Regular.ttf'):
+    for name in ('assets/source/logo_contours.json','assets/preview/halo_logo.png','assets/fonts/Michroma-Regular.ttf'):
         assert (ROOT/name).read_bytes()==(PREVIOUS/name).read_bytes(),name
     assert json.loads((ROOT/'validation/font_check.json').read_text())['actual_font']['family']=='Michroma'
-    report={'status':'PASS','baseline':'V6.0.7','new_firmware_modules':sorted(FW_NEW),'preserved_revisions':preserved,'v561_present':False,
-        'unchanged_firmware_modules':fw,'unchanged_pc_modules':pc,'can_protocol':'unchanged since V6.0.6.7',
-        'can_worker':'unchanged lines; receives two more IDs','unchanged_encoder_fix':True,'unchanged_hardware_te_qspi':True,'unchanged_co5300_alignment':True,
-        'startup_look':'new user-approved startup "Lines" (host: every frame equals a clean render, fast == reference AA, last frame == first UI frame)','ui':'unchanged',
+    report={'status':'PASS','baseline':'V6.0.8','new_firmware_modules':sorted(FW_NEW),'preserved_revisions':preserved,'v561_present':False,
+        'unchanged_firmware_modules':fw,'unchanged_pc_modules':pc,'can_protocol':'frames unchanged; V6.0.9: 0x100 alive counter must move, state byte 5 bit 2 = Signal Lost',
+        'can_worker':'unchanged lines; ignores car frames with a repeated alive counter','unchanged_encoder_fix':True,'unchanged_hardware_te_qspi':True,'unchanged_co5300_alignment':True,
+        'startup_look':'unchanged approved startup "Lines"','ui':'Halo 2 unchanged except the "No car data" hint line during Signal Lost',
+        'fail_safe':'Signal Lost after the car was heard: modes held, other modes locked (knob and CAN), no Launch/Boost, Auto held, 3-frame recovery',
         'intentional_firmware_changes':sorted(FW_CHANGED),'intentional_pc_changes':sorted(PC_CHANGED),'new_pc_modules':sorted(PC_NEW),'removed_pc_files':sorted(PC_REMOVED),'font':'Michroma'}
     (ROOT/'validation/integrity_audit.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report,indent=2))

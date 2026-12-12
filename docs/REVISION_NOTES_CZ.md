@@ -1,3 +1,20 @@
+# OJM DDE V6.0.9 — fail-safe při výpadku dat auta (Signal Lost)
+
+Podnět: rozbor od Gemini (výpadek 0x100 při 150 km/h = Torus „stojí“: odemkne Off, nabídne Launch). Uživatel:
+„ať to na stole necrashne, když se odpojí od PC se simem, ale ať je to na to ready a reaguje co nejbezpečněji jak
+v reálném autě“; při výpadku zamknout vše.
+- `src/TorusContext.h`: spojení s autem NONE / OK / LOST. Bez rámce 0x100 od zapnutí = samostatný režim (bench, jako
+  dřív). Auto už slyšel a data zmizí (>500 ms) → **Signal Lost**: vybrané režimy zůstanou, všechny ostatní zamčené
+  (knob i CAN 0x301 → ACK 1), Launch/Boost nejdou (Launch se zruší, Boost skončí), Off zamčený, Auto drží poslední
+  volbu. Konec po 3 nových rámcích za sebou nebo restartem. Stav 0x201 bajt 5 bit 2 = Signal Lost.
+- `src/CanTransport.h` + `src/DdeProtocol.h`: rámec 0x100 se stejným alive counterem jako minule = zamrzlý
+  odesílatel → zahodí se (`can_frozen_frames`), takže zamrzlá data také skončí v Signal Lost.
+- `src/DdeNavigation.h`: neodeslaný kandidát ve výběru se při výpadku zahodí. `src/HaloUi.h`: pod názvem režimu
+  šedý řádek „No car data“ po celou dobu výpadku (200 ms prolnutí), narážka na zamčenou volbu ukáže stejný důvod.
+- CANertia Studio: torus_rules.py a DemoBus zrcadlí totéž, protocol.py přijímá bit 2, okno ukazuje „Signal lost ·
+  modes held“, zámky „no car data“ a „No car data“ na displeji Performance; scénář má 14 kroků (výpadek + odmítnutí).
+- Startup, UI kromě řádku „No car data“, piny, TE, QSPI, vstup beze změny. Na desce zatím nenahráno.
+
 # OJM DDE V6.0.8 — startup „Lines“
 
 Uživatel vybral po sérii náhledů koncept „Lines“ (vlastní nápad: čáry zleva a zprava se srazí; jazyk stávajícího

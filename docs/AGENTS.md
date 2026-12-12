@@ -1,3 +1,12 @@
+# OJM DDE V6.0.9 — fail-safe (Signal Lost)
+
+V6.0.9: „Bez dat = stojící auto“ platí jen, dokud auto od zapnutí neslyšel (torus.link == LINK_NONE, bench).
+Po prvním platném rámci 0x100 je výpadek (>500 ms, nebo zamrzlý alive counter) **Signal Lost** (LINK_LOST): nikdy
+nepředpokládat stání; vybrané režimy držet, vše ostatní zamknout (torus_locked / torus_command_locked → ACK 1),
+Launch/Boost ne, Auto držet, Off zamčený; konec po TUNING.vehicle_recover_frames (3) nových rámcích za sebou
+(počítáno od posledního okamžiku bez dat). Stav 0x201 bajt 5 bit 2. torus_rules.py (Studio) a DemoBus to musí
+zrcadlit. Řádek „No car data“ v HaloUi.h je položka ui_slots[18] (sdílí ji s důvodem zámku).
+
 # OJM DDE V6.0.8 — startup „Lines“
 
 V6.0.8: startup je „Lines“ (schválen uživatelem 2026-12, CHOREOGRAPHY_CZ.md); nahrazuje „Nekonečno → laser“ a Titan.

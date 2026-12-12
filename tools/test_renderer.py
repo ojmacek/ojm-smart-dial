@@ -29,7 +29,7 @@ log+=result.stdout+result.stderr
 if result.returncode:sys.exit(result.returncode)
 sequences={}
 # One picture per simulated TE refresh (16.6 ms) for every sequence.
-for name in ('startup','menu','aero','rws','torque','action','locks'):
+for name in ('startup','menu','aero','rws','torque','action','locks','signal_lost'):
     pictures=[Image.open(p).convert('RGB') for p in sorted(frames.glob(name+'_*.ppm'))]
     indices=[round(i*(len(pictures)-1)/5) for i in range(6)]
     sheet=Image.new('RGB',(466*3,492*2),'#10171f');draw=ImageDraw.Draw(sheet)
@@ -50,7 +50,7 @@ for name in ('startup','menu','aero','rws','torque','action','locks'):
     pictures[0].copy().save(ROOT/'validation'/f'firmware_{name}.gif',save_all=True,
         append_images=[p.copy() for p in pictures[1:]],duration=durations,loop=0)
     sequences[name]=len(pictures)
-(ROOT/'validation/renderer_test.json').write_text(json.dumps({'status':'PASS','source':'actual C++ renderer/model headers (V6.0.8: Halo 2, startup Lines)',
+(ROOT/'validation/renderer_test.json').write_text(json.dumps({'status':'PASS','source':'actual C++ renderer/model headers (V6.0.9: Halo 2, startup Lines, signal-lost fail-safe)',
     'execution':'WebAssembly/WASI' if args.node else 'native host',
     'checks':'every pushed frame equals a clean full render; CO5300 even windows; TE-locked pacing with a simulated 16.6 ms TE',
     'hardware':'stubbed QSPI/TE/CAN and clock; not hardware FPS validation','sequences':sequences},indent=2)+'\n')

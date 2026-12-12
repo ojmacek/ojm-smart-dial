@@ -232,34 +232,38 @@ class DemoBus:
         self.assembler=TelemetryAssembler(); self.telemetry=Telemetry(); self.cycles=0
         self.enabled=True; self.rules=TorusRules(); self.vehicle=None; self.vehicle_at=-1e9; self.drive=None; self.drive_at=-1e9
         self.action=NONE; self.action_at=0.; self.cooldown_until=-1e9
+        self.clock=time.monotonic  # replaceable in tests
+        self.vehicle_frames=0; self.vehicle_alive=None  # V6.0.9: frames with a moving alive counter (recovery counts them)
     def _status(self,bits):
         if bits!=self.state.faults: self.state=replace(self.state,faults=bits); self.dirty=True
     def _service(self,now):
         t=self.rules.t
         vehicle=self.vehicle if now-self.vehicle_at<=t.vehicle_timeout else None
         drive=self.drive if now-self.drive_at<=t.drive_timeout else None
-        self.rules.update(vehicle,drive)
+        self.rules.update(vehicle,drive,self.vehicle_frames)
         if self.state.tv==3 and drive!=2: self.state=replace(self.state,tv=2); self.dirty=True
         v=self.rules.vehicle
         if self.action==LAUNCH:
             if self.rules.known and v.speed>=t.launch_go_kmh: self.action=NONE
-            elif now-self.action_at>=t.launch_timeout or (self.rules.known and v.state==CHARGING): self.action=NONE
+            elif self.rules.lost or now-self.action_at>=t.launch_timeout or (self.rules.known and v.state==CHARGING): self.action=NONE
         elif self.action==BOOST and (now-self.action_at>=t.boost or not self.rules.known or v.speed<t.stand_kmh):
             self.action=NONE; self.cooldown_until=now+t.boost_cooldown
-        self._status((1 if self.action==LAUNCH else 0)|(2 if self.action==BOOST else 0))
+        self._status((1 if self.action==LAUNCH else 0)|(2 if self.action==BOOST else 0)|(4 if self.rules.lost else 0))
     def long_press(self):
         """The knob held in the menu (demo only: the real Torus is pressed by hand)."""
-        now=time.monotonic(); self._service(now)
+        now=self.clock(); self._service(now)
         if self.action==LAUNCH: self.action=NONE
         elif self.action==NONE:
             self.action=self.rules.available_action(now<self.cooldown_until); self.action_at=now
         self._service(now)
     def send(self,message,timeout=0):
         if not self.enabled: return
-        now=time.monotonic()
+        now=self.clock()
         if message.arbitration_id==VEHICLE_ID:
             v=decode_vehicle(message)
-            if v: self.vehicle=v; self.vehicle_at=now
+            # V6.0.9: a repeated alive counter is a frozen sender: ignored, as on the Torus.
+            if v and message.data[6]!=self.vehicle_alive:
+                self.vehicle_alive=message.data[6]; self.vehicle=v; self.vehicle_at=now; self.vehicle_frames+=1
         elif message.arbitration_id==PROFILES['DRIVE'].state_id:
             m=decode_drive_mode(message)
             if m is not None: self.drive=m; self.drive_at=now
@@ -267,7 +271,8 @@ class DemoBus:
             d=message.data
             if d[0] not in MODES: return
             self._service(now)
-            accepted=valid_value(d[0],d[1]) and self.rules.lock_reason(d[0],d[1]) is None
+            current=self.state.value(d[0]) if d[0]!=PAGE else None
+            accepted=valid_value(d[0],d[1]) and self.rules.lock_reason(d[0],d[1],current) is None
             if accepted:
                 key={PAGE:'page',RWS:'rws',TV:'tv',AERO:'aero'}[d[0]]
                 self.state=replace(self.state,**{key:d[1]}); self.dirty=True
@@ -278,7 +283,7 @@ class DemoBus:
     def recv(self,timeout=0):
         if not self.enabled: return None
         if self.acks: return self.acks.pop(next(iter(self.acks)))
-        now=time.monotonic(); self._service(now)
+        now=self.clock(); self._service(now)
         if self.dirty or now-self.last_state>=.2:
             self.last_state=now; self.dirty=False
             result=encode_state(self.state)

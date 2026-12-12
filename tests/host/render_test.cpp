@@ -94,8 +94,11 @@ static void can_request_state(){}
 // V6.0.6.7: the car state and the Drive Mode as the CAN worker would hand them over (always fresh while set).
 struct CanContext {VehicleState vehicle;uint32_t vehicle_at=0,vehicle_revision=0;uint8_t drive_mode=DRIVE_UNKNOWN;uint32_t drive_at=0,drive_revision=0;};
 static bool host_vehicle_on=false;static VehicleState host_vehicle;static uint8_t host_drive=DRIVE_UNKNOWN;
+// V6.0.9: a new car frame every 50 ms (as Studio sends it); the revision counts frames, the time is the last frame's.
+static uint32_t host_vehicle_rev=0,host_vehicle_sent=0;
 static void can_take_context(CanContext &c){c=CanContext{};
-  if(host_vehicle_on){c.vehicle=host_vehicle;c.vehicle_at=millis();c.vehicle_revision=1;}
+  if(host_vehicle_on && (!host_vehicle_rev || millis()-host_vehicle_sent>=50)){++host_vehicle_rev;host_vehicle_sent=millis();}
+  if(host_vehicle_rev){c.vehicle=host_vehicle;c.vehicle_at=host_vehicle_sent;c.vehicle_revision=host_vehicle_rev;}
   if(host_drive!=DRIVE_UNKNOWN){c.drive_mode=host_drive;c.drive_at=millis();c.drive_revision=1;}}
 #include "TorusContext.h"
 #include "DynamicsModel.h"
@@ -130,10 +133,10 @@ struct Budget {const char *name;uint32_t frames,sum,max;uint64_t work[8];double 
 #include <time.h>
 static double host_clock_ms(){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e3+t.tv_nsec/1e6;}
 static double tick_ms=0;
-static Budget budgets[8];static int budget_count=0;
+static Budget budgets[16];static int budget_count=0;
 static void account(const char *name,uint32_t px){
   int i=0;while(i<budget_count && strcmp(budgets[i].name,name))++i;
-  if(i==budget_count)budgets[budget_count++]={name,0,0,0};
+  if(i==budget_count){require(budget_count<16,"budget table full");budgets[budget_count++]={name,0,0,0};}
   auto &b=budgets[i];++b.frames;b.sum+=px;b.max=max(b.max,px);
   for(int k=0;k<8;++k){b.work[k]+=host_work[k];host_work[k]=0;}b.host_ms+=tick_ms;
 }
@@ -366,6 +369,7 @@ int main(int argc,char **argv){
   // Standing (no car frame): a hold fills the halo, the long press arms Launch; the next turn only cancels it.
   g_button_down=true;g_button_down_at=millis();run_ms(690);g_button_down=false;hold();
   require(torus.action==ACTION_LAUNCH,"a long press while standing arms Launch");
+  require(torus.link==LINK_NONE,"no car frame since power-up: standalone, not Signal Lost");
   run_ms(60);require((published_bits&1)==1,"Launch armed is published (state byte 5 bit 0)");run_ms(700);
   {const auto f=ui_frame(frame_now_ms);require(f.ax==1 && f.sideA==1 && f.topA==0,"Launch shows the side view on any page");}
   {const uint8_t p=requested.page;turn(1);require(torus.action==ACTION_NONE && requested.page==p && !detail_open,"a turn only cancels Launch");}
@@ -408,8 +412,44 @@ int main(int argc,char **argv){
   host_drive=DRIVE_TRACK;run_ms(100);click();run_ms(300);turn(1);run_ms(400);require(requested.tv==3,"Drift in Track");click();run_ms(400);
   host_drive=DRIVE_UNKNOWN;run_ms(100);require(requested.tv==2,"leaving Track falls back to Sport");
   host_vehicle.speed=100;run_ms(300);host_vehicle.speed=110;run_ms(300);require(!torus.off_locked,"unlocked again below 115 km/h");
-  // The car frame stops: back to the standing defaults (Auto rest looks).
-  host_vehicle_on=false;run_ms(1200);require(!torus.vehicle_known && torus.aero_auto==0 && torus.rws_auto==1,"no car frame: standing defaults");
+  // ---- V6.0.9 fail-safe: the car was heard, then its data is lost (Signal Lost) ----
+  {VehicleState v;uint8_t last=255;
+   const uint8_t ok[8]={VEHICLE_MAGIC,1,0xE8,0x03,0,0,5,(uint8_t)(VEHICLE_MAGIC^1^0xE8^0x03^0^0^5)};
+   require(dde_decode_vehicle(ok,8,v) && v.alive==5 && v.speed>99.9f && v.speed<100.1f,"0x100 decodes speed and alive");
+   require(dde_alive_advanced(last,v.alive) && !dde_alive_advanced(last,5) && dde_alive_advanced(last,6) && dde_alive_advanced(last,8),
+     "a repeated alive counter is a frozen sender (ignored); a moving or skipping one is fine");}
+  host_vehicle.speed=100;host_vehicle.brake=0;go_page(0);remote(0x11,3);remote(0x12,1);remote(0x13,0);run_ms(900);
+  require(torus.link==LINK_OK && torus.aero_auto==2 && torus.rws_auto==2,"driving at 100 km/h, Auto picks Downforce and Stable");
+  recording="signal_lost";record_index=0;run_ms(300);
+  host_vehicle_on=false;run_ms(420);require(torus.link==LINK_OK,"a gap under 500 ms is not a loss");
+  run_ms(260);require(torus.link==LINK_LOST && !torus.vehicle_known,"no car frame for 500 ms after it was heard: Signal Lost");
+  require(torus.aero_auto==2 && torus.rws_auto==2,"Signal Lost holds the Auto picks (never the standing look)");
+  require(torus.off_locked && torus_available_action(millis())==ACTION_NONE,"Signal Lost: Off locked, no Launch, no Boost");
+  run_ms(100);require((published_bits&4)==4,"Signal Lost is published (state byte 5 bit 2)");
+  for(uint8_t pos=0;pos<4;++pos)require(torus_locked(0,pos)==(pos!=rws_pos()),"Signal Lost: only the selected RWS mode is allowed");
+  remote(0x11,1);run_ms(50);require(requested.rws==3 && last_ack_status==1,"Signal Lost: a remote mode change is refused");
+  remote(0x10,1);run_ms(50);require(requested.page==1 && last_ack_status==0,"Signal Lost: browsing pages still works");
+  remote(0x10,0);run_ms(400);
+  click();run_ms(300);{const uint32_t edges=nav_edge_seq;turn(1);run_ms(400);
+   require(requested.rws==3 && nav_edge_seq==edges+1,"Signal Lost: the knob stops at the selected mode");
+   require(ui.lockReason && !strcmp(ui.lockReason,"No car data"),"the bounce says No car data");}
+  run_ms(600);click();run_ms(500);
+  hold();require(torus.event==EVENT_REFUSED,"Signal Lost: a long press is refused");run_ms(400);
+  // Back: one or two frames are not enough, three fresh frames in a row end Signal Lost.
+  host_vehicle_on=true;run_ms(60);require(torus.link==LINK_LOST,"one frame does not end Signal Lost");
+  run_ms(200);require(torus.link==LINK_OK && torus.vehicle_known && !(published_bits&4),"three fresh frames end Signal Lost");
+  run_ms(700);recording=nullptr;
+  for(uint8_t pos=0;pos<4;++pos)require(!torus_locked(0,pos) || pos==0,"after Signal Lost only the speed lock may remain");
+  // Launch armed when standing, then the data is lost: cancelled (it would never fire on unknown speed).
+  host_vehicle.speed=0;run_ms(300);hold();require(torus.action==ACTION_LAUNCH,"Launch armed while standing");
+  host_vehicle_on=false;run_ms(700);require(torus.action==ACTION_NONE && torus.event==EVENT_LAUNCH_CANCEL,"Signal Lost cancels an armed Launch");
+  host_vehicle_on=true;run_ms(400);host_vehicle.speed=60;run_ms(300);
+  hold();require(torus.action==ACTION_BOOST,"Boost while driving");run_ms(1000);
+  host_vehicle_on=false;run_ms(700);require(torus.action==ACTION_NONE && torus.event==EVENT_BOOST_END,"Signal Lost ends Boost");
+  // A restart (power cycle) is standalone again: nothing heard since power-up.
+  torus=TorusContext{};host_vehicle_rev=0;run_ms(200);
+  require(torus.link==LINK_NONE && !torus.vehicle_known && torus.aero_auto==0 && torus.rws_auto==1,"after a restart without the car: standalone defaults");
+  printf("PASS Signal Lost: 500 ms timeout, frozen alive counter, modes held, all other modes locked (knob and CAN), no Launch/Boost, 3-frame recovery, standalone after restart.\n");
   printf("PASS Performance Torus: hold ring, Launch arm/cancel/go, Boost 10 s + cooldown, Auto picks, Off and Drift locks, CAN refusal.\n");
 
   // ---- Aero zoom and cross-fades stay exact with arbitrary frame times ----

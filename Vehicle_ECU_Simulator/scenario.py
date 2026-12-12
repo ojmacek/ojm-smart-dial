@@ -32,7 +32,8 @@ STEPS = (
     Step('Track mode on the Drive Torus unlocks Drift.', 5, brake=False, drive=2, command=(TV, 3)),
     Step('Leaving Track falls back to Sport by itself.', 4, drive=1),
     Step('Parked and charging.', 5, state=CHARGING, speed=0),
-    Step('Signal lost: the Torus falls back to safe defaults.', 5, dropout=True),
+    Step('Signal lost: the Torus holds its modes and says No car data.', 4, dropout=True),
+    Step('Without car data it refuses any change.', 4, command=(TV, 1)),
     Step('Signal back. One controller, aware of the car.', 4, dropout=False, state=PARK, speed=0, drive=0),
 )
 

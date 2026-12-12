@@ -55,8 +55,13 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(w.callback_errors)
     def test_dropout_and_scenario(self):
         w = self.w; self.wait_for(lambda: w.online)
-        w.vpanel.dropout.set_checked(True); w.toggle_dropout(); self.pump(.2); self.assertFalse(w.rules.known)
-        w.vpanel.dropout.set_checked(False); w.toggle_dropout(); self.pump(.2); self.assertTrue(w.rules.known)
+        self.pump(.3); w.vpanel.dropout.set_checked(True); w.toggle_dropout(); self.pump(.2); self.assertFalse(w.rules.known)
+        # V6.0.9: the car was heard, so the dropout is Signal Lost on the (demo) Torus: modes held, changes locked.
+        self.wait_for(lambda: w.state.signal_lost, 3); self.assertTrue(w.rules.lost)
+        other = next(i for i, v in enumerate(DISPLAY_ORDER[RWS]) if v != w.state.rws)
+        self.assertEqual(w.lock_reason(RWS, DISPLAY_ORDER[RWS][other]), 'No car data')
+        self.assertEqual(w.cards['performance'].face.sub, 'No car data')
+        w.vpanel.dropout.set_checked(False); w.toggle_dropout(); self.wait_for(lambda: w.rules.known and not w.state.signal_lost, 3)
         w.restart_scenario(); self.pump(.2); self.assertTrue(w.scenario.running); self.assertEqual(w.scenario.index, 0)
         w.toggle_scenario(); self.assertFalse(w.scenario.running); w.toggle_log(); self.pump(.4); self.assertTrue(w.log.isVisible())
         self.assertFalse(w.callback_errors)
